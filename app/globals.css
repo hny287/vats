@@ -9,8 +9,8 @@
     --color-field: var(--field);
     --shadow-xs: 0 0 #0000;
     --shadow-sm: 0 0 #0000;
-    --font-sans: var(--font-plex);
-    --font-mono: var(--font-plex-mono);
+    --font-sans: var(--font-site);      /* Bricolage Grotesque, as on the website */
+    --font-mono: var(--font-geist-mono);
     --color-tester: var(--tester);
     --color-target: var(--target);
     --color-ok: var(--ok);
@@ -58,44 +58,44 @@
 /*
  * IBM Design Language, as specified (Carbon, ibm.com): pure white canvas, #f4f4f4 for fields and alternate bands,
  * charcoal #161616 type, IBM Blue #0f62fe as the ONLY chromatic accent (status green/yellow/red aside).
- * Square corners, 1px #cdd2dc hairlines, no shadows. Dark = ink #0b0d12 with blue-tinted panels (no grey), like the website.
+ * 10px corners, 1px #cdd2dc hairlines, no shadows. Type: Bricolage Grotesque + Geist Mono, as on the website. Dark = ink #0b0d12 with blue-tinted panels (no grey), like the website.
  */
 :root {
     --background: #ffffff;            /* canvas */
-    --foreground: #161616;            /* ink */
+    --foreground: #0b0d12;            /* ink */
     --card: #ffffff;                  /* tiles: canvas + 1px hairline */
-    --card-foreground: #161616;
+    --card-foreground: #0b0d12;
     --popover: #ffffff;
-    --popover-foreground: #161616;
+    --popover-foreground: #0b0d12;
     --primary: #0f62fe;               /* IBM Blue */
     --primary-foreground: #ffffff;
-    --secondary: #161616;             /* button-secondary: charcoal */
+    --secondary: #0b0d12;             /* button-secondary: charcoal */
     --secondary-foreground: #ffffff;
-    --muted: #f4f4f4;                 /* surface-1 */
+    --muted: #edf5ff;                 /* surface-1 */
     --muted-foreground: #3d4452;      /* ink-muted */
-    --accent: #f4f4f4;                /* hover surface */
-    --accent-foreground: #161616;
+    --accent: #edf5ff;                /* hover surface */
+    --accent-foreground: #0b0d12;
     --destructive: #da1e28;           /* error red */
     --border: #cdd2dc;                /* hairline (stronger than Carbon's #e0e0e0) */
     --input: #cdd2dc;                 /* field bottom rule (hairline) */
-    --field: #f4f4f4;                 /* text-input background */
+    --field: #ffffff;                 /* text-input background */
     --ring: #0f62fe;                  /* focus underline */
-    --tester: #161616;                /* the two sides: charcoal and blue, no second brand colour */
+    --tester: #0b0d12;                /* the two sides: charcoal and blue, no second brand colour */
     --target: #0f62fe;
     --ok: #24a148;                    /* success green */
     --warn: #8e6a00;                  /* warning yellow #f1c21b is unreadable as text on white: its darker step */
     --chart-1: #0f62fe;               /* charts: blue, then neutrals */
-    --chart-2: #161616;
+    --chart-2: #0b0d12;
     --chart-3: #8c8c8c;
     --chart-4: #002d9c;
     --chart-5: #c6c6c6;
-    --radius: 0rem;
+    --radius: 0.625rem;
     --sidebar: #ffffff;
-    --sidebar-foreground: #161616;
+    --sidebar-foreground: #0b0d12;
     --sidebar-primary: #0f62fe;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #f4f4f4;
-    --sidebar-accent-foreground: #161616;
+    --sidebar-accent: #edf5ff;
+    --sidebar-accent-foreground: #0b0d12;
     --sidebar-border: #cdd2dc;
     --sidebar-ring: #0f62fe;
 }
@@ -141,26 +141,25 @@
 
 @layer base {
   * { @apply border-border outline-ring/50; }
-  body { @apply bg-background text-foreground; letter-spacing: 0.16px; }
+  body { @apply bg-background text-foreground; }
   html { @apply font-sans; }
   h1, h2, h3 { font-family: var(--font-heading); letter-spacing: 0; }
   a { text-underline-offset: 2px; }
 }
 
 /*
- * text-input: surface-1 fill, square, 11px 16px padding, 16px type, 1px hairline underneath.
- * Focus replaces that hairline with a 2px IBM Blue underline; error with a 2px red one.
+ * text-input: white (ink in dark mode) with a 1px border and the 10px radius, like the website's fields.
+ * Focus turns the border IBM Blue with a soft ring; an error turns it red.
  * Unlayered on purpose, so it wins over the component utility classes.
  */
 [data-slot=input], [data-slot=textarea], [data-slot=select-trigger], [data-slot=input-group], button[role=combobox], .carbon-field {
   background-color: var(--field);
-  border-width: 0 0 1px 0;
+  border-width: 1px;
   border-color: var(--input);
-  border-radius: 0;
+  border-radius: var(--radius);
   box-shadow: none;
   color: var(--foreground);
   font-size: 1rem;
-  letter-spacing: 0.16px;
 }
 [data-slot=input], [data-slot=select-trigger], button[role=combobox] { height: 48px; padding-block: 11px; padding-right: 16px; }
 [data-slot=input]:not([class*='pl-']), [data-slot=select-trigger]:not([class*='pl-']), button[role=combobox]:not([class*='pl-']) { padding-left: 16px; }
@@ -168,15 +167,15 @@
 [data-slot=textarea] { padding: 11px 16px; }
 [data-slot=input-group] { min-height: 48px; }
 [data-slot=input-group] [data-slot=input], [data-slot=input-group] [data-slot=textarea] { border-width: 0; background: transparent; }
-button[role=combobox]:hover, .carbon-field:hover { background-color: #e8e8e8; }
+button[role=combobox]:hover, .carbon-field:hover { background-color: #f5f9ff; }
 .dark button[role=combobox]:hover, .dark .carbon-field:hover { background-color: #1f2535; }
 [data-slot=input]:focus-visible, [data-slot=textarea]:focus-visible, [data-slot=select-trigger]:focus-visible, [data-slot=input-group]:focus-within, button[role=combobox]:focus-visible, .carbon-field:focus-visible {
   outline: none;
-  border-bottom-color: transparent;
-  box-shadow: inset 0 -2px 0 var(--ring);
+  border-color: var(--ring);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--ring) 25%, transparent);
 }
-[data-slot=input][aria-invalid=true], [data-slot=textarea][aria-invalid=true] { border-bottom-color: transparent; box-shadow: inset 0 -2px 0 var(--destructive); }
-[data-slot=input]::placeholder, [data-slot=textarea]::placeholder { color: #8c8c8c; }
+[data-slot=input][aria-invalid=true], [data-slot=textarea][aria-invalid=true] { border-color: var(--destructive); box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent); }
+[data-slot=input]::placeholder, [data-slot=textarea]::placeholder { color: color-mix(in oklab, var(--muted-foreground) 65%, transparent); }
 
 /* Side nav: the current page is a selected tab turned sideways: surface-1 plus a 3px IBM Blue edge. */
 [data-sidebar=menu-button][data-active=true] { box-shadow: inset 3px 0 0 var(--sidebar-primary); font-weight: 600; }
