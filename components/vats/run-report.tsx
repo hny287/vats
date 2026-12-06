@@ -1,8 +1,9 @@
 'use client';
 
+import { RecordingPlayer } from '@/components/vats/recording-player';
 import { Fragment, useMemo, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, Download, RotateCcw, Waypoints } from 'lucide-react';
+import { ChevronDown, RotateCcw, Waypoints } from 'lucide-react';
 import { Bar, ScoreNumber } from '@/components/vats/bits';
 import { BarsChart, CriteriaRadar } from '@/components/vats/charts';
 import { useData } from '@/components/vats/data-context';
@@ -269,10 +270,7 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
               {d.hasCall && (
                 <div className="grid gap-2 rounded-md border p-3">
                   <span className="text-sm font-medium">Whole call · stereo</span>
-                  <div className="flex items-center gap-2">
-                    <audio controls preload="none" className="w-full" src={`/api/recordings/${run.id}/call`} />
-                    <Button size="icon" variant="ghost" asChild aria-label="Download the whole call"><a href={`/api/recordings/${run.id}/call`} download><Download /></a></Button>
-                  </div>
+                  <RecordingPlayer src={`/api/recordings/${run.id}/call`} label="the whole call" tone="call" segments={d.segments} />
                 </div>
               )}
               {d.sessions.map((x) => (
@@ -282,10 +280,7 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
                     <span className="text-xs text-muted-foreground">{x.platform} · {x.transport ?? '—'} · {x.joined ?? '—'}{x.trackSid ? ` · track ${x.trackSid}` : ''}</span>
                   </div>
                   {x.hasRecording ? (
-                    <div className="flex items-center gap-2">
-                      <audio controls preload="none" className="w-full" src={`/api/recordings/${run.id}/${x.side}`} />
-                      <Button size="icon" variant="ghost" asChild aria-label={`Download ${x.side} recording`}><a href={`/api/recordings/${run.id}/${x.side}`} download><Download /></a></Button>
-                    </div>
+                    <RecordingPlayer src={`/api/recordings/${run.id}/${x.side}`} label={`${x.side} recording`} tone={x.side === 'tester' ? 'tester' : 'target'} segments={d.segments} />
                   ) : <p className="text-xs text-muted-foreground">No recording for this side.</p>}
                   {x.endReason && <p className="text-xs text-muted-foreground">Session ended: {x.endReason}</p>}
                 </div>
