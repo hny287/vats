@@ -75,8 +75,8 @@ export default function UseCases() {
 
       <div className="mx-auto grid max-w-7xl gap-12 px-6 pb-24 pt-16 lg:grid-cols-[14rem_1fr]">
         <nav aria-label="Use cases" className="hidden lg:block">
-          <ul className="sticky top-20 grid gap-1 border-l text-sm">
-            {USES.map((u) => <li key={u.id}><a href={`#${u.id}`} className="-ml-px block border-l-2 border-transparent py-2 pl-4 text-muted-foreground hover:border-primary hover:text-foreground">{u.title}</a></li>)}
+          <ul className="sticky top-20 grid gap-0.5 text-sm">
+            {USES.map((u) => <li key={u.id}><a href={`#${u.id}`} className="block rounded-md px-3 py-2 text-muted-foreground hover:bg-muted/60 hover:text-foreground">{u.title}</a></li>)}
           </ul>
         </nav>
 

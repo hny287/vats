@@ -58,7 +58,7 @@
 /*
  * IBM Design Language, as specified (Carbon, ibm.com): pure white canvas, #f4f4f4 for fields and alternate bands,
  * charcoal #161616 type, IBM Blue #0f62fe as the ONLY chromatic accent (status green/yellow/red aside).
- * 10px corners, 1px #cdd2dc hairlines, no shadows. Type: Bricolage Grotesque + Geist Mono, as on the website. Dark = ink #0b0d12 with blue-tinted panels (no grey), like the website.
+ * 10px corners, 1px #b4bccb hairlines, no shadows. Type: Bricolage Grotesque + Geist Mono, as on the website. Dark = ink #0b0d12 with blue-tinted panels (no grey), like the website.
  */
 :root {
     --background: #ffffff;            /* canvas */
@@ -71,13 +71,13 @@
     --primary-foreground: #ffffff;
     --secondary: #0b0d12;             /* button-secondary: charcoal */
     --secondary-foreground: #ffffff;
-    --muted: #edf5ff;                 /* surface-1 */
+    --muted: #e4ecf7;                 /* surface-1 */
     --muted-foreground: #3d4452;      /* ink-muted */
-    --accent: #edf5ff;                /* hover surface */
+    --accent: #e4ecf7;                /* hover surface */
     --accent-foreground: #0b0d12;
     --destructive: #da1e28;           /* error red */
-    --border: #cdd2dc;                /* hairline (stronger than Carbon's #e0e0e0) */
-    --input: #cdd2dc;                 /* field bottom rule (hairline) */
+    --border: #b4bccb;                /* hairline: dark enough to read on white */
+    --input: #b4bccb;                 /* field bottom rule (hairline) */
     --field: #ffffff;                 /* text-input background */
     --ring: #0f62fe;                  /* focus underline */
     --tester: #0b0d12;                /* the two sides: charcoal and blue, no second brand colour */
@@ -96,7 +96,7 @@
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #ffffff;        /* hovered / current item: a white pill on the frame */
     --sidebar-accent-foreground: #0b0d12;
-    --sidebar-border: #cdd2dc;
+    --sidebar-border: #b4bccb;
     --sidebar-ring: #0f62fe;
 }
 

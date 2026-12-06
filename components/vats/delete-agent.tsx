@@ -25,7 +25,7 @@ export function DeleteButton({ kind, id, name, platformLabel }: { kind: Kind; id
     : 'Nothing uses it. This cannot be undone.';
   return (
     <Dialog open={open} onOpenChange={(o) => { setOpen(o); setOnPlatform(false); if (o) { setUsage(null); void deleteUsage(kind, id).then((r) => r.ok && setUsage(r.data ?? null)); } }}>
-      <DialogTrigger asChild><Button variant="outline" size="sm"><Trash2 /> Delete</Button></DialogTrigger>
+      <DialogTrigger asChild><Button variant="ghost" size="sm" className="text-destructive! hover:bg-destructive/10"><Trash2 /> Delete</Button></DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Delete {name}?</DialogTitle><DialogDescription>{what}</DialogDescription></DialogHeader>
         {platformLabel && (

@@ -16,7 +16,7 @@ export function PageHeader({ title, description, actions, crumb }: { title: stri
           <h1 className="text-[32px] leading-[1.15] font-semibold tracking-[-0.015em] md:text-[40px]">{title}</h1>
           {description && <p className="max-w-3xl text-base leading-normal text-muted-foreground">{description}</p>}
         </div>
-        {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
+        {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
       </div>
     </header>
   );

@@ -13,10 +13,10 @@ export function DocsSidebar({ tree }: { tree: Tree }) {
       {tree.map((g) => (
         <div key={g.group}>
           <p className="mb-2 text-xs text-muted-foreground">{g.group}</p>
-          <ul className="grid border-l">
+          <ul className="grid gap-0.5">
             {g.pages.map(([href, label]) => (
               <li key={href}>
-                <Link href={href} aria-current={path === href ? 'page' : undefined} className="-ml-px block border-l-2 border-transparent py-1.5 pl-4 text-muted-foreground hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground">{label}</Link>
+                <Link href={href} aria-current={path === href ? 'page' : undefined} className="block rounded-md px-3 py-1.5 text-muted-foreground hover:bg-muted/60 hover:text-foreground aria-[current=page]:bg-muted aria-[current=page]:font-medium aria-[current=page]:text-foreground">{label}</Link>
               </li>
             ))}
           </ul>

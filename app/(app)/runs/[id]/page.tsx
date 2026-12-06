@@ -32,7 +32,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
 
   return (
     <>
-      <PageHeader crumb={crumb} title={title} description={desc} actions={<>{scorable && <RescoreButton runId={r.id} busy={rescores.some((x) => x.status === 'queued' || x.status === 'running')} />}<StatusBadge status={r.status} />{finished && <DeleteButton kind="run" id={r.id} name={`run ${r.id.slice(0, 8)}`} />}</>} />
+      <PageHeader crumb={crumb} title={title} description={desc} actions={<><StatusBadge status={r.status} />{scorable && <RescoreButton runId={r.id} busy={rescores.some((x) => x.status === 'queued' || x.status === 'running')} />}{finished && <DeleteButton kind="run" id={r.id} name={`run ${r.id.slice(0, 8)}`} />}</>} />
       <div className="p-4 md:p-8">
         {r.status === 'queued' && (
           <Card className="max-w-2xl">

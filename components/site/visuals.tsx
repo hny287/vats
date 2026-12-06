@@ -15,7 +15,7 @@ const RUN = {
 function gaps() {
   return RUN.target.map(([s], i) => ({ at: s, gap: +(s - RUN.tester[i][1]).toFixed(1) }));
 }
-const pct = (t: number) => `${(t / RUN.span) * 100}%`;
+const pct = (t: number) => `${Math.round((t / RUN.span) * 10000) / 100}%`;
 const noise = (i: number, seed: number) => { const x = Math.sin(i * 12.9898 + seed * 78.233) * 43758.5453; return x - Math.floor(x); };
 
 function Track({ segs, tone, label }: { segs: Seg[]; tone: 'tester' | 'target'; label: string }) {
@@ -27,7 +27,7 @@ function Track({ segs, tone, label }: { segs: Seg[]; tone: 'tester' | 'target'; 
         {segs.map(([s, e], k) => (
           <div key={k} className="absolute inset-y-0 flex items-center gap-px sm:gap-[2px]" style={{ left: pct(s), width: pct(e - s) }}>
             {Array.from({ length: Math.max(3, Math.round((e - s) * 3)) }, (_, i) => (
-              <span key={i} className={`min-w-px flex-1 ${tone === 'tester' ? 'bg-tester' : 'bg-target'}`} style={{ height: `${25 + noise(i, k + (tone === 'tester' ? 1 : 9)) * 75}%` }} />
+              <span key={i} className={`min-w-px flex-1 ${tone === 'tester' ? 'bg-tester' : 'bg-target'}`} style={{ height: `${Math.round(25 + noise(i, k + (tone === 'tester' ? 1 : 9)) * 75)}%` }} />
             ))}
           </div>
         ))}

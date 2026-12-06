@@ -1,9 +1,10 @@
 'use client';
 
 import { RecordingPlayer } from '@/components/vats/recording-player';
-import { Fragment, useMemo, useState } from 'react';
+import { LiveTimeline } from '@/components/vats/live-timeline';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { ChevronDown, RotateCcw, Waypoints } from 'lucide-react';
+import { RotateCcw, Waypoints } from 'lucide-react';
 import { Bar, ScoreNumber } from '@/components/vats/bits';
 import { BarsChart, CriteriaRadar } from '@/components/vats/charts';
 import { useData } from '@/components/vats/data-context';
@@ -13,7 +14,7 @@ import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
-import { ToggleGroup, ToggleGroupItem } from '@/components/ui/toggle-group';
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
 import type { HistRun } from '@/lib/data';
 
@@ -32,47 +33,148 @@ export type RunDetail = {
 const sec = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
-function Stat({ label, value, hint, tone }: { label: string; value: string; hint?: string; tone?: 'bad' | 'good' }) {
+function Stat({ label, value, unit, hint, tone }: { label: string; value: string; unit?: string; hint?: string; tone?: 'bad' | 'good' }) {
   return (
-    <div className="grid gap-0.5 rounded-md border p-3">
+    <div className="grid content-start gap-1 rounded-lg border bg-background/60 p-4">
       <span className="text-xs text-muted-foreground">{label}</span>
-      <span className={cn('font-heading text-xl font-light tabular-nums', tone === 'bad' && 'text-destructive', tone === 'good' && 'text-ok')}>{value}</span>
+      <span className={cn('text-2xl font-medium tabular-nums', tone === 'bad' && 'text-destructive', tone === 'good' && 'text-ok')}>{value}{unit && <span className="ml-1 text-sm font-normal text-muted-foreground">{unit}</span>}</span>
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
     </div>
   );
 }
 
-function CallTimeline({ d }: { d: RunDetail }) {
-  const end = Math.max(1, ...d.turns.map((t) => t.end), ...d.segments.map((s) => s.end));
-  const X0 = 70, W = 900, x = (ms: number) => X0 + (ms / end) * W;
-  const ticks = Array.from({ length: 6 }, (_, i) => (end / 5) * i);
+/** A case in the side panel: criteria on the left; the transcript on the right with the judge's evidence highlighted in place. */
+function CaseDetail({ caseKey, span, boundary, title, intent, expected, score, scores, turns, names }: {
+  caseKey: string; span: string; boundary: string; title: string; intent: string; expected: string; score: number | null;
+  scores: RunDetail['scores']; turns: RunDetail['turns']; names: Record<'tester' | 'target', string>;
+}) {
+  const [pick, setPick] = useState<string | null>(null);
+  const norm = (x: string) => x.toLowerCase().replace(/[“”"'’.,!?]/g, '').replace(/\s+/g, ' ').trim();
+  // Evidence the judge quoted that appears in a turn; measured criteria quote measurements, which match nothing.
+  const quotesIn = (text: string) => scores.filter((x) => !pick || x.criterion === pick).flatMap((x) => x.evidence.map((e) => ({ e: e.replace(/^[“"]|[”"]$/g, '').trim(), c: x.criterion }))).filter((q) => q.e.length > 3 && norm(text).includes(norm(q.e)));
+  const highlight = (text: string) => {
+    const qs = quotesIn(text);
+    if (!qs.length) return text;
+    // mark the first quote found (case-insensitive) so the line reads naturally
+    const q = qs[0].e; const i = text.toLowerCase().indexOf(q.toLowerCase().replace(/[“”"]/g, ''));
+    if (i < 0) return <mark className="rounded bg-warn/30 text-inherit">{text}</mark>;
+    return <>{text.slice(0, i)}<mark className="rounded bg-warn/30 px-0.5 text-inherit">{text.slice(i, i + q.length)}</mark>{text.slice(i + q.length)}</>;
+  };
+  const list = useRef<HTMLUListElement>(null);
+  useEffect(() => { if (pick) list.current?.querySelector('[data-hit=true]')?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, [pick]);
   return (
-    <figure className="grid gap-2">
-      <div className="overflow-x-auto rounded-md border bg-card p-2">
-        <svg viewBox="0 0 990 200" className="block h-auto w-full min-w-[640px]" role="img" aria-label="Speech timeline of the whole call with case boundaries">
-          <text x="8" y="76" className="fill-tester text-[12px] font-semibold">Tester</text>
-          <text x="8" y="126" className="fill-target text-[12px] font-semibold">Target</text>
-          <rect x={X0} y="60" width={W} height="26" rx="3" className="fill-muted" />
-          <rect x={X0} y="110" width={W} height="26" rx="3" className="fill-muted" />
-          {d.segments.map((s, i) => (
-            <g key={s.key}>
-              <rect x={x(s.start)} y="40" width={Math.max(1, x(s.end) - x(s.start))} height="106" className={i % 2 ? 'fill-primary/5' : 'fill-primary/10'} />
-              <text x={x(s.start) + 4} y="34" className="fill-primary text-[11px]">{s.key}{s.boundary === 'inferred' ? ' (inferred)' : ''}</text>
-            </g>
-          ))}
-          {d.turns.map((t) => <rect key={t.n} x={x(t.start)} y={t.side === 'tester' ? 63 : 113} width={Math.max(1, x(t.end) - x(t.start))} height="20" rx="2" className={cn(t.side === 'tester' ? 'fill-tester' : 'fill-target', t.flags.includes('talk-over') && 'opacity-60')}><title>{`#${t.n} ${t.side} ${sec(t.start)}–${sec(t.end)}${t.latency !== null ? ` · ${t.latency} ms` : ''}: ${t.text}`}</title></rect>)}
-          {ticks.map((t) => <text key={t} x={x(t)} y="170" textAnchor="middle" className="fill-muted-foreground font-mono text-[10px]">{sec(t)}</text>)}
-        </svg>
+    <>
+      <SheetHeader className="gap-3 border-b px-6 pt-6 pb-5 pr-14">
+        <div className="flex items-start gap-4">
+          <ScorePill value={score} />
+          <div className="grid min-w-0 gap-1">
+            <SheetTitle className="text-2xl leading-tight font-semibold">{title}</SheetTitle>
+            <span className="font-mono text-xs text-muted-foreground">{caseKey} · {span} · {boundary === 'marker' ? 'marked by the tester' : 'boundary inferred'}</span>
+          </div>
+        </div>
+        {(intent || expected) && (
+          <dl className="grid gap-1.5 text-sm">
+            {intent && <div className="flex gap-2"><dt className="w-32 shrink-0 text-muted-foreground">Caller wants</dt><dd>{intent}</dd></div>}
+            {expected && <div className="flex gap-2"><dt className="w-32 shrink-0 text-muted-foreground">Expected outcome</dt><dd>{expected}</dd></div>}
+          </dl>
+        )}
+      </SheetHeader>
+      <div className="grid min-h-0 flex-1 lg:grid-cols-[minmax(0,360px)_minmax(0,1fr)]">
+        <aside className="min-h-0 overflow-y-auto border-b p-4 lg:border-r lg:border-b-0">
+          <p className="mb-2 px-2 text-xs text-muted-foreground">{scores.length ? 'Pick a criterion to see its evidence in the transcript' : 'No criterion was scored for this case.'}</p>
+          <ul className="grid gap-1">
+            {scores.map((x) => {
+              const measured = x.evidence.filter((e) => !turns.some((tr) => norm(tr.text).includes(norm(e.replace(/^[“"]|[”"]$/g, '')))));
+              return (
+                <li key={x.criterion}>
+                  <button type="button" onClick={() => setPick(pick === x.criterion ? null : x.criterion)} aria-pressed={pick === x.criterion}
+                    className={cn('grid w-full gap-1.5 rounded-lg p-3 text-left text-sm transition-colors', pick === x.criterion ? 'bg-muted ring-1 ring-border' : 'hover:bg-muted/50')}>
+                    <span className="flex items-center justify-between gap-2"><span className="font-medium">{x.criterion}</span><Pips x={x} /></span>
+                    {measured.length > 0 && <span className="font-mono text-xs text-muted-foreground">{measured.join(' · ')}</span>}
+                    <span className={cn('text-xs text-muted-foreground', pick !== x.criterion && 'line-clamp-2')}>{x.reasoning}{x.confidence !== null && x.confidence < 1 ? ` Confidence ${x.confidence.toFixed(2)}.` : ''}</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </aside>
+        <ul ref={list} className="grid min-h-0 content-start gap-3 overflow-y-auto p-6">
+          {turns.length === 0 && <li className="text-sm text-muted-foreground">No speech in this case.</li>}
+          {turns.map((x) => {
+            const hit = quotesIn(x.text).length > 0;
+            return (
+              <li key={x.n} data-hit={hit} className={cn('flex flex-col gap-1', x.side === 'target' ? 'items-end' : 'items-start')}>
+                <span className="flex items-center gap-2 px-1 text-[11px] text-muted-foreground">
+                  <span className={cn('font-semibold', x.side === 'tester' ? 'text-tester' : 'text-target')}>{names[x.side]}</span>
+                  <span className="font-mono">{sec(x.start)}</span>
+                  {x.latency !== null && <span className={cn('rounded-full px-1.5 font-mono', x.latency > 2000 ? 'bg-destructive/10 text-destructive' : 'bg-muted')}>{x.latency} ms</span>}
+                  {x.flags.map((f) => <span key={f} className="rounded-full bg-warn/15 px-1.5 text-warn">{f}</span>)}
+                </span>
+                <span className={cn('max-w-[80%] rounded-2xl px-4 py-2.5 text-sm leading-relaxed', x.side === 'target' ? 'rounded-tr-md bg-primary/15' : 'rounded-tl-md bg-muted', hit && 'ring-1 ring-warn/50')}>{x.text ? highlight(x.text) : <span className="text-muted-foreground">no transcript</span>}</span>
+              </li>
+            );
+          })}
+        </ul>
       </div>
-      <figcaption className="text-xs text-muted-foreground">Bars are speech detected on each side&apos;s own track. Shaded bands are case segments from the tester&apos;s markers. Hover a bar for its text and latency.</figcaption>
-    </figure>
+    </>
+  );
+}
+
+function ScorePill({ value }: { value: number | null }) {
+  if (value === null) return <span className="text-muted-foreground">—</span>;
+  return <span className={cn('inline-flex min-w-12 shrink-0 justify-center rounded-full px-2.5 py-1 text-base font-semibold tabular-nums', value >= 85 ? 'bg-ok/15 text-ok' : value >= 65 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive')}>{value}</span>;
+}
+
+/** A rubric level as pips, e.g. 3 of 4. */
+function Pips({ x }: { x: { scored: boolean; level: number | null; maxLevel: number | null; value: number | null } }) {
+  if (!x.scored || !x.maxLevel) return <span className="text-xs text-muted-foreground">not scored</span>;
+  return (
+    <span className="flex items-center gap-1" aria-label={`level ${x.level} of ${x.maxLevel}`}>
+      {Array.from({ length: x.maxLevel }, (_, i) => <span key={i} className={cn('h-2 w-4 rounded-full', i < (x.level ?? 0) ? ((x.value ?? 0) < 50 ? 'bg-destructive' : 'bg-primary') : 'bg-muted')} />)}
+      <span className="ml-1 w-7 text-right font-mono text-xs text-muted-foreground">{x.level}/{x.maxLevel}</span>
+    </span>
+  );
+}
+
+/** One player for the call: the stereo mix, or either side's own track. */
+function CallAudio({ runId, hasCall, sessions, sides, names, segments }: { runId: string; hasCall: boolean; sessions: RunDetail['sessions']; sides: Record<string, Record<string, number | null>>; names: Record<'tester' | 'target', string>; segments: RunDetail['segments'] }) {
+  const options = [...(hasCall ? [['call', 'Whole call']] : []), ...(['tester', 'target'] as const).filter((x) => sessions.find((q) => q.side === x)?.hasRecording).map((x) => [x, names[x]])] as [string, string][];
+  const [src, setSrc] = useState(options[0]?.[0] ?? 'call');
+  if (!options.length) return null;
+  const f = sides[src] ?? {};
+  const fig = (k: string, u: string) => (f[k] === null || f[k] === undefined ? null : `${f[k]}${u}`);
+  const line = src === 'call' ? 'Stereo: tester left, target right' : [fig('speakingSec', ' s speaking'), fig('wpm', ' words/min'), fig('fillers', ' fillers'), fig('snrDb', ' dB SNR')].filter(Boolean).join(' · ');
+  return (
+    <div className="grid gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex flex-wrap gap-1 rounded-lg border bg-muted/40 p-1">
+          {options.map(([v, label]) => <button key={v} type="button" aria-pressed={src === v} onClick={() => setSrc(v)} className={cn('h-8 max-w-48 truncate rounded-md px-3 text-sm', src === v ? 'bg-background font-medium shadow-sm ring-1 ring-border' : 'text-muted-foreground hover:text-foreground')}>{label}</button>)}
+        </div>
+        {line && <span className="text-xs text-muted-foreground">{line}</span>}
+      </div>
+      <RecordingPlayer key={src} src={`/api/recordings/${runId}/${src}`} label={src === 'call' ? 'the whole call' : `${src} recording`} tone={src === 'tester' ? 'tester' : src === 'target' ? 'target' : 'call'} segments={segments} />
+    </div>
+  );
+}
+
+/** The score as a ring: green from 85, blue from 65, red below. */
+function ScoreRing({ value }: { value?: number }) {
+  const v = value ?? 0, r = 46, c = 2 * Math.PI * r;
+  const tone = value === undefined ? 'text-muted-foreground' : v >= 85 ? 'text-ok' : v >= 65 ? 'text-primary' : 'text-destructive';
+  return (
+    <div className="relative grid size-28 shrink-0 place-items-center">
+      <svg viewBox="0 0 108 108" className="absolute inset-0 -rotate-90" aria-hidden>
+        <circle cx="54" cy="54" r={r} fill="none" strokeWidth="9" className="stroke-muted" />
+        {value !== undefined && <circle cx="54" cy="54" r={r} fill="none" strokeWidth="9" strokeLinecap="round" strokeDasharray={`${(v / 100) * c} ${c}`} className={cn('stroke-current', tone)} />}
+      </svg>
+      <span className={cn('text-4xl font-semibold tabular-nums', value === undefined ? 'text-muted-foreground' : 'text-foreground')}>{value ?? '—'}</span>
+    </div>
   );
 }
 
 export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
   const { runs, agent, suite, sheet } = useData();
   const t = agent(run.tester), g = agent(run.target), s = suite(run.suite), h = sheet(run.sheet);
-  const [open, setOpen] = useState<string | null>(d.segments[0]?.key ?? null);
   const [turnFilter, setTurnFilter] = useState('all');
   const m = d.metrics;
   const runLevel = d.scores.filter((x) => x.caseKey === null);
@@ -89,6 +191,7 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
   }, [lat]);
   const sides = (m.sides ?? {}) as Record<string, Record<string, number | null>>;
   const shown = d.turns.filter((x) => turnFilter === 'all' || (turnFilter === 'flagged' ? x.flags.length > 0 : x.side === turnFilter));
+  const callEnd = Math.max(1, ...d.turns.map((x) => x.end), ...d.segments.map((x) => x.end));
   const caseScore = (k: string) => (m.perCase as Record<string, number | null> | undefined)?.[k] ?? null;
 
   return (
@@ -97,137 +200,152 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
       {notJudged && <Alert><AlertTitle>Judged criteria were not scored</AlertTitle><AlertDescription>No judge model was configured for this run, so only measured criteria count toward the score. Add one on <Link className="underline" href="/providers">Scorer models</Link>, then run again.</AlertDescription></Alert>}
       {typeof m.endReason === 'string' && m.endReason.startsWith('error') && <Alert variant="destructive"><AlertTitle>Ended with an error</AlertTitle><AlertDescription>{m.endReason}</AlertDescription></Alert>}
 
-      <div className="grid gap-6 lg:grid-cols-[300px_minmax(0,1fr)_320px]">
-        <Card>
-          <CardHeader><CardDescription>Overall score</CardDescription></CardHeader>
-          <CardContent className="grid gap-3">
-            <div className="flex items-end gap-3"><ScoreNumber value={run.score} className="text-7xl" />{prevRun?.score !== undefined && run.score !== undefined && <span className={cn('mb-3 text-sm font-medium', run.score >= prevRun.score ? 'text-ok' : 'text-destructive')}>{run.score >= prevRun.score ? '+' : ''}{run.score - prevRun.score} vs <Link className="underline" href={`/runs/${prevRun.id}`}>{prevRun.id.slice(0, 8)}</Link></span>}</div>
-            <p className="text-sm text-muted-foreground">out of 100 · {h.name}</p>
-            <dl className="grid grid-cols-2 gap-y-1 text-sm">
-              <dt className="text-muted-foreground">Length</dt><dd className="text-right font-mono">{run.duration}</dd>
-              <dt className="text-muted-foreground">Cases</dt><dd className="text-right">{d.segments.length} of {d.cases.length || s.cases.length}</dd>
-              <dt className="text-muted-foreground">Turns</dt><dd className="text-right">{d.turns.length}</dd>
-              <dt className="text-muted-foreground">Inferred boundaries</dt><dd className="text-right">{d.segments.filter((x) => x.boundary === 'inferred').length}</dd>
-              <dt className="text-muted-foreground">Judge</dt><dd className="truncate text-right">{typeof m.judge === 'string' ? m.judge : 'none'}</dd>
-              <dt className="text-muted-foreground">Ended</dt><dd className="truncate text-right text-xs">{typeof m.endReason === 'string' ? m.endReason : '—'}</dd>
-            </dl>
-            <div className="flex flex-wrap gap-2 pt-2">
-              <Button variant="outline" size="sm" asChild><Link href={`/run?suite=${run.suite}&sheet=${run.sheet}`}><RotateCcw /> Run again</Link></Button>
-              {prevRun && <Button variant="outline" size="sm" asChild><Link href={`/compare?a=${prevRun.id}&b=${run.id}`}><Waypoints /> Compare</Link></Button>}
+      {/* first section: verdict, criteria and shape in one summary */}
+      <Card className="gap-0 py-0">
+        <div className="flex flex-wrap items-center gap-6 p-6 lg:px-8">
+          <ScoreRing value={run.score} />
+          <div className="grid gap-1.5">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-xl font-semibold">Overall score <span className="text-base font-normal text-muted-foreground">out of 100</span></span>
+              {run.score !== undefined && <span className={cn('rounded-full px-2.5 py-0.5 text-sm font-medium', run.score >= 85 ? 'bg-ok/15 text-ok' : run.score >= 65 ? 'bg-primary/10 text-primary' : 'bg-destructive/10 text-destructive')}>{run.score >= 85 ? 'Strong' : run.score >= 65 ? 'Good' : 'Needs work'}</span>}
             </div>
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>By criterion</CardTitle><CardDescription>Rubric level reached out of the top level, averaged over cases (worst case for &quot;worst&quot; rollups).</CardDescription></CardHeader>
-          <CardContent className="grid gap-4">
-            {crit.map((c) => {
-              const r = runLevel.find((x) => x.criterion === c.name);
-              const why = d.scores.find((x) => x.criterion === c.name && x.reasoning && x.reasoning !== 'Run-level rollup')?.reasoning;
+            <p className="text-sm text-muted-foreground">
+              {prevRun?.score !== undefined && run.score !== undefined
+                ? <span className={cn('font-medium', run.score >= prevRun.score ? 'text-ok' : 'text-destructive')}>{run.score >= prevRun.score ? '▲ +' : '▼ '}{run.score - prevRun.score} vs <Link className="underline" href={`/runs/${prevRun.id}`}>{prevRun.id.slice(0, 8)}</Link></span>
+                : 'First scored run of this target'}
+              <span> · {h.name}</span>
+            </p>
+          </div>
+          <div className="ml-auto flex flex-wrap gap-2">
+            <Button asChild><Link href={`/run?suite=${run.suite}&sheet=${run.sheet}`}><RotateCcw /> Run again</Link></Button>
+            {prevRun && <Button variant="outline" asChild><Link href={`/compare?a=${prevRun.id}&b=${run.id}`}><Waypoints /> Compare</Link></Button>}
+          </div>
+        </div>
+        <div className="grid gap-8 border-t p-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:px-8">
+          <div className="grid content-start gap-6">
+            <div className="grid gap-4">
+              <p className="text-sm font-medium">By criterion</p>
+              {crit.map((c) => {
+                const r = runLevel.find((x) => x.criterion === c.name);
+                return (
+                  <div key={c.name} className="grid grid-cols-[minmax(0,1fr)_44px] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)_44px]">
+                    <span className="truncate text-sm">{c.name}<span className="block text-xs text-muted-foreground">{c.weight ? `${c.kind} · weight ${c.weight}` : ''}</span></span>
+                    {r?.scored ? <Bar value={r.value ?? 0} className="order-3 col-span-2 h-2.5 sm:order-none sm:col-span-1" /> : <span className="order-3 col-span-2 text-xs text-muted-foreground sm:order-none sm:col-span-1">not scored</span>}
+                    <span className="text-right text-base"><ScoreNumber value={r?.scored ? r.value ?? undefined : undefined} /></span>
+                  </div>
+                );
+              })}
+            </div>
+            <dl className="flex flex-wrap gap-x-8 gap-y-3 border-t pt-5 text-sm">
+              {([['Length', run.duration], ['Cases', `${d.segments.length} of ${d.cases.length || s.cases.length}${d.segments.some((x) => x.boundary === 'inferred') ? ' · some inferred' : ''}`], ['Turns', String(d.turns.length)], ['Judge', typeof m.judge === 'string' ? m.judge : 'none'], ['Ended', typeof m.endReason === 'string' ? m.endReason : '—'], ['Cost', `$${run.cost.toFixed(2)} · ${run.minutes} min`]] as const).map(([k, v]) => (
+                <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="truncate font-medium">{v}</dd></div>
+              ))}
+            </dl>
+          </div>
+          <div className="grid content-start justify-items-center gap-1 rounded-lg bg-muted/30 p-4">
+            <p className="justify-self-start text-sm font-medium">Shape <span className="font-normal text-muted-foreground">{prevRun ? `· against ${prevRun.id.slice(0, 8)}` : '· this run'}</span></p>
+            <CriteriaRadar className="w-full max-w-[300px]" data={radar} series={[{ key: 'now', label: 'This run', color: 'var(--chart-1)' }, ...(prevRun ? [{ key: 'prev', label: 'Previous', color: 'var(--chart-3)' }] : [])]} />
+          </div>
+        </div>
+      </Card>
+
+      {/* cases: one card each, details in a side panel */}
+      <section className="grid gap-3">
+        <div className="flex items-baseline justify-between gap-2"><h2 className="text-xl font-semibold">Cases</h2><span className="text-sm text-muted-foreground">{d.segments.length} of {d.cases.length || s.cases.length} reached</span></div>
+        {d.segments.length === 0 ? <Card><CardContent className="py-10 text-center text-sm text-muted-foreground">No case segments for this run.</CardContent></Card> : (
+          <div className="grid gap-4 md:grid-cols-2 2xl:grid-cols-3">
+            {d.segments.map((c) => {
+              const info = d.cases.find((k) => k.key === c.key) ?? s.cases.find((k) => k.id === c.key);
+              const ct = d.turns.filter((x) => x.caseKey === c.key);
+              const ls = ct.filter((x) => x.side === 'target' && x.latency !== null).map((x) => x.latency!).sort((a, b) => a - b);
+              const cs = d.scores.filter((x) => x.caseKey === c.key);
+              const v = caseScore(c.key);
               return (
-                <div key={c.name} className="grid grid-cols-[minmax(0,1fr)_48px] items-center gap-x-4 gap-y-1 sm:grid-cols-[170px_minmax(0,1fr)_48px]">
-                  <span className="text-sm font-medium">{c.name}</span>
-                  {r?.scored ? <Bar value={r.value ?? 0} className="order-3 col-span-2 sm:order-none sm:col-span-1" /> : <span className="order-3 col-span-2 text-xs text-muted-foreground sm:order-none sm:col-span-1">not scored</span>}
-                  <span className="text-right"><ScoreNumber value={r?.scored ? r.value ?? undefined : undefined} /></span>
-                  <span className="col-span-full text-xs text-muted-foreground sm:col-start-2">{c.weight ? `weight ${c.weight}% · ${c.kind} · ${c.scope}` : ''}{why ? ` · ${why}` : ''}</span>
-                </div>
+                <Card key={c.key} className="gap-4">
+                  <CardHeader className="flex flex-row items-start justify-between gap-3">
+                    <div className="grid min-w-0 gap-1">
+                      <span className="font-mono text-xs text-muted-foreground">{c.key} · {sec(c.start)}–{sec(c.end)}</span>
+                      <CardTitle className="text-lg leading-snug font-semibold">{info?.title ?? c.key}</CardTitle>
+                    </div>
+                    <ScorePill value={v} />
+                  </CardHeader>
+                  <CardContent className="grid gap-4">
+                    {info && 'intent' in info && info.intent && <p className="line-clamp-2 text-sm text-muted-foreground">{info.intent}</p>}
+                    <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs text-muted-foreground">
+                      <span><span className="font-medium text-foreground tabular-nums">{ct.length}</span> turns</span>
+                      <span>p50 <span className="font-medium text-foreground tabular-nums">{ls.length ? `${(ls[Math.floor(ls.length / 2)] / 1000).toFixed(2)} s` : '—'}</span></span>
+                      <span><span className="font-medium text-foreground tabular-nums">{ct.filter((x) => x.flags.includes('talk-over')).length}</span> talk-overs</span>
+                      {c.boundary === 'inferred' && <span className="text-warn">boundary inferred</span>}
+                    </div>
+                    {cs.length > 0 && (
+                      <ul className="grid gap-1.5">
+                        {cs.map((x) => (
+                          <li key={x.criterion} className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 text-sm">
+                            <span className="truncate">{x.criterion}</span>
+                            <Pips x={x} />
+                          </li>
+                        ))}
+                      </ul>
+                    )}
+                    <Sheet>
+                      <SheetTrigger asChild><Button variant="outline" size="sm" className="justify-self-start">Open case</Button></SheetTrigger>
+                      <SheetContent className="flex flex-col gap-0 overflow-hidden bg-background! p-0 data-[side=right]:w-full data-[side=right]:sm:max-w-[min(1080px,96vw)]">
+                        <CaseDetail caseKey={c.key} span={`${sec(c.start)}–${sec(c.end)}`} boundary={c.boundary} title={info?.title ?? c.key} intent={info && 'intent' in info ? info.intent : ''} expected={info && 'expected' in info ? info.expected : ''} score={v} scores={cs} turns={ct} names={{ tester: t.name, target: g.name }} />
+                      </SheetContent>
+                    </Sheet>
+                  </CardContent>
+                </Card>
               );
             })}
-          </CardContent>
-        </Card>
-        <Card>
-          <CardHeader><CardTitle>Shape</CardTitle><CardDescription>{prevRun ? `Against ${prevRun.id.slice(0, 8)}.` : 'This run.'}</CardDescription></CardHeader>
-          <CardContent><CriteriaRadar data={radar} series={[{ key: 'now', label: 'This run', color: 'var(--chart-1)' }, ...(prevRun ? [{ key: 'prev', label: 'Previous', color: 'var(--chart-3)' }] : [])]} /></CardContent>
-        </Card>
-      </div>
+          </div>
+        )}
+      </section>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4 2xl:grid-cols-8">
-        <Stat label="Latency p50" value={num(m.p50) !== null ? `${m.p50} ms` : '—'} />
-        <Stat label="Latency p90" value={num(m.p90) !== null ? `${((m.p90 as number) / 1000).toFixed(2)} s` : '—'} tone={(num(m.p90) ?? 0) > 2500 ? 'bad' : undefined} />
-        <Stat label="Time to first word" value={num(m.timeToFirstWord) !== null ? `${((m.timeToFirstWord as number) / 1000).toFixed(2)} s` : '—'} hint="target greeting" />
-        <Stat label="Talk-overs" value={String(m.talkOvers ?? '—')} tone={(num(m.talkOvers) ?? 0) > 1 ? 'bad' : undefined} />
-        <Stat label="Silences" value={String(m.silences ?? '—')} hint={num(m.longestSilence) ? `longest ${((m.longestSilence as number) / 1000).toFixed(1)} s` : undefined} tone={(num(m.silences) ?? 0) > 0 ? 'bad' : 'good'} />
-        <Stat label="Barge-in yield" value={num(m.bargeInYield) !== null ? `${m.bargeInYield} ms` : '—'} hint="target stops after interrupt" />
-        <Stat label="Target talk ratio" value={num(m.talkRatio) !== null ? `${m.talkRatio}%` : '—'} />
-        <Stat label="Cost" value={`$${run.cost.toFixed(2)}`} hint={`${run.minutes} min`} />
-      </div>
+      {/* the whole call: timeline, the call's figures, the recording, each side */}
+      <Card>
+        <CardHeader><CardTitle>The call</CardTitle><CardDescription>Speech detected on each side&apos;s own track, with the gap before each response and the tester&apos;s case markers.</CardDescription></CardHeader>
+        <CardContent className="grid gap-6">
+          {d.turns.length
+            ? <LiveTimeline names={{ tester: t.name, target: g.name }} segments={d.turns.map((x) => ({ side: x.side, start: x.start, end: x.end }))} marks={d.segments.map((x) => ({ at: x.start, kind: 'case_start', case: x.key }))} elapsed={callEnd} span={callEnd} running={false} />
+            : <p className="text-sm text-muted-foreground">No speech recorded.</p>}
+          {/* the call's figures, in one quiet row */}
+          <dl className="flex flex-wrap gap-x-8 gap-y-3 border-y py-4 text-sm">
+            {([
+              ['Latency p50', num(m.p50) !== null ? `${m.p50} ms` : '—', false],
+              ['p90', num(m.p90) !== null ? `${((m.p90 as number) / 1000).toFixed(2)} s` : '—', (num(m.p90) ?? 0) > 2500],
+              ['First word', num(m.timeToFirstWord) !== null ? `${((m.timeToFirstWord as number) / 1000).toFixed(2)} s` : '—', false],
+              ['Talk-overs', String(m.talkOvers ?? '—'), (num(m.talkOvers) ?? 0) > 1],
+              ['Silences', String(m.silences ?? '—'), (num(m.silences) ?? 0) > 0],
+              ['Barge-in yield', num(m.bargeInYield) !== null ? `${m.bargeInYield} ms` : '—', false],
+              ['Target talk', num(m.talkRatio) !== null ? `${m.talkRatio}%` : '—', false],
+              ['Turns', String(d.turns.length), false],
+            ] as const).map(([k, v, bad]) => (
+              <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className={cn('text-lg font-medium tabular-nums', bad && 'text-destructive')}>{v}</dd></div>
+            ))}
+          </dl>
+          <CallAudio runId={run.id} hasCall={!!d.hasCall} sessions={d.sessions} sides={sides} names={{ tester: t.name, target: g.name }} segments={d.segments} />
+        </CardContent>
+      </Card>
 
-      <Tabs defaultValue="cases">
-        <TabsList className="h-auto max-w-full flex-wrap justify-start">
-          <TabsTrigger value="cases">Cases</TabsTrigger><TabsTrigger value="turns">Turns</TabsTrigger><TabsTrigger value="latency">Latency</TabsTrigger>
-          <TabsTrigger value="timeline">Timeline</TabsTrigger><TabsTrigger value="audio">Speech and audio</TabsTrigger><TabsTrigger value="judge">Judge calls</TabsTrigger><TabsTrigger value="inputs">Inputs</TabsTrigger>
+      <Tabs defaultValue="turns">
+        <TabsList variant="default" className="h-auto max-w-full flex-wrap justify-start gap-1 rounded-lg border bg-muted/40 p-1">
+          {([['turns', 'Turns', d.turns.length], ['latency', 'Latency', lat.length], ['judge', 'Judge calls', d.judgeCalls.length], ['inputs', 'Inputs', null]] as const).map(([v, label, n]) => (
+            <TabsTrigger key={v} value={v} className="h-9 flex-none rounded-md px-4 data-active:font-medium data-active:shadow-sm">{label}{n !== null && <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[11px] font-normal tabular-nums text-muted-foreground">{n}</span>}</TabsTrigger>
+          ))}
         </TabsList>
 
-        <TabsContent value="cases">
-          <Card className="py-0">
-            <Table>
-              <TableHeader><TableRow><TableHead>Case</TableHead><TableHead>Span</TableHead><TableHead className="text-right">Turns</TableHead><TableHead className="text-right">Latency p50</TableHead><TableHead>Boundary</TableHead><TableHead className="text-right">Score</TableHead><TableHead className="w-10" /></TableRow></TableHeader>
-              <TableBody>
-                {d.segments.length === 0 && <TableRow><TableCell colSpan={7} className="py-10 text-center text-muted-foreground">No case segments for this run.</TableCell></TableRow>}
-                {d.segments.map((c) => {
-                  const info = d.cases.find((k) => k.key === c.key) ?? s.cases.find((k) => k.id === c.key);
-                  const ct = d.turns.filter((x) => x.caseKey === c.key);
-                  const ls = ct.filter((x) => x.side === 'target' && x.latency !== null).map((x) => x.latency!).sort((a, b) => a - b);
-                  const cs = d.scores.filter((x) => x.caseKey === c.key);
-                  return (
-                    <Fragment key={c.key}>
-                      <TableRow className="cursor-pointer" onClick={() => setOpen(open === c.key ? null : c.key)}>
-                        <TableCell><span className="font-mono text-xs text-muted-foreground">{c.key}</span> {info?.title}</TableCell>
-                        <TableCell className="font-mono text-xs">{sec(c.start)}–{sec(c.end)}</TableCell>
-                        <TableCell className="text-right tabular-nums">{ct.length}</TableCell>
-                        <TableCell className="text-right font-mono tabular-nums">{ls.length ? `${(ls[Math.floor(ls.length / 2)] / 1000).toFixed(2)} s` : '—'}</TableCell>
-                        <TableCell><Badge variant="outline" className={c.boundary === 'marker' ? 'text-ok' : 'text-warn'}>{c.boundary}</Badge></TableCell>
-                        <TableCell className="text-right text-lg"><ScoreNumber value={caseScore(c.key) ?? undefined} /></TableCell>
-                        <TableCell><ChevronDown className={cn('size-4 transition-transform', open === c.key && 'rotate-180')} /></TableCell>
-                      </TableRow>
-                      {open === c.key && (
-                        <TableRow className="hover:bg-transparent">
-                          <TableCell colSpan={7} className="bg-muted/40 p-4 whitespace-normal">
-                            <div className="grid gap-4 lg:grid-cols-2">
-                              <div className="grid content-start gap-3">
-                                <h3 className="font-semibold">Scores and evidence</h3>
-                                {cs.map((x) => (
-                                  <div key={x.criterion} className="grid gap-1 rounded-md border bg-card p-3 text-sm">
-                                    <div className="flex justify-between gap-2"><span className="font-medium">{x.criterion}</span><Badge variant="outline" className={cn(!x.scored && 'text-muted-foreground', x.scored && (x.value ?? 0) < 50 && 'text-destructive')}>{x.scored ? `level ${x.level} of ${x.maxLevel}` : 'not scored'}</Badge></div>
-                                    {x.evidence.map((e) => <blockquote key={e} className="border-l-2 pl-3 text-muted-foreground">{e}</blockquote>)}
-                                    <p className="text-xs text-muted-foreground">{x.reasoning}{x.confidence !== null && x.confidence < 1 ? ` Confidence ${x.confidence.toFixed(2)}.` : ''}</p>
-                                  </div>
-                                ))}
-                                {info && 'expected' in info && <p className="text-xs text-muted-foreground">Expected outcome: {info.expected}</p>}
-                              </div>
-                              <div className="grid content-start gap-3">
-                                <h3 className="font-semibold">Transcript</h3>
-                                <ul className="grid gap-2 text-sm">
-                                  {ct.map((x) => (
-                                    <li key={x.n} className="grid grid-cols-[44px_64px_minmax(0,1fr)] gap-2">
-                                      <span className="font-mono text-xs text-muted-foreground">{sec(x.start)}</span>
-                                      <span className={cn('text-xs font-semibold capitalize', x.side === 'tester' ? 'text-tester' : 'text-target')}>{x.side}</span>
-                                      <span>{x.text}</span>
-                                    </li>
-                                  ))}
-                                </ul>
-                              </div>
-                            </div>
-                          </TableCell>
-                        </TableRow>
-                      )}
-                    </Fragment>
-                  );
-                })}
-              </TableBody>
-            </Table>
-          </Card>
-        </TabsContent>
-
         <TabsContent value="turns" className="grid gap-3">
-          <ToggleGroup type="single" variant="outline" value={turnFilter} onValueChange={(v) => v && setTurnFilter(v)} className="justify-self-start">
-            <ToggleGroupItem value="all">All {d.turns.length}</ToggleGroupItem><ToggleGroupItem value="target">Target</ToggleGroupItem><ToggleGroupItem value="tester">Tester</ToggleGroupItem><ToggleGroupItem value="flagged">Flagged {d.turns.filter((x) => x.flags.length).length}</ToggleGroupItem>
-          </ToggleGroup>
+          <div className="flex flex-wrap gap-1 justify-self-start rounded-lg border bg-muted/40 p-1">
+            {([['all', 'All', d.turns.length], ['target', 'Target', d.turns.filter((x) => x.side === 'target').length], ['tester', 'Tester', d.turns.filter((x) => x.side === 'tester').length], ['flagged', 'Flagged', d.turns.filter((x) => x.flags.length).length]] as const).map(([v, label, n]) => (
+              <button key={v} type="button" aria-pressed={turnFilter === v} onClick={() => setTurnFilter(v)} className={cn('flex h-8 items-center gap-1.5 rounded-md px-3 text-sm', turnFilter === v ? 'bg-background font-medium shadow-sm ring-1 ring-border' : 'text-muted-foreground hover:text-foreground')}>{label}<span className="text-xs text-muted-foreground tabular-nums">{n}</span></button>
+            ))}
+          </div>
           <Card className="py-0">
             <Table>
               <TableHeader><TableRow><TableHead className="w-10">#</TableHead><TableHead>Case</TableHead><TableHead>Track</TableHead><TableHead className="text-right">Start</TableHead><TableHead className="text-right">Length</TableHead><TableHead className="text-right">Latency</TableHead><TableHead className="text-right">Words</TableHead><TableHead>Said</TableHead><TableHead>Flags</TableHead></TableRow></TableHeader>
               <TableBody>
                 {shown.map((x) => (
-                  <TableRow key={x.n}>
+                  <TableRow key={x.n} className={cn(x.flags.length > 0 && 'bg-warn/5')}>
                     <TableCell className="font-mono text-xs text-muted-foreground">{x.n}</TableCell>
                     <TableCell className="font-mono text-xs">{x.caseKey ?? '—'}</TableCell>
                     <TableCell className={cn('text-xs font-semibold capitalize', x.side === 'tester' ? 'text-tester' : 'text-target')}>{x.side}</TableCell>
@@ -249,45 +367,6 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
           <Card><CardHeader><CardTitle>Distribution</CardTitle></CardHeader><CardContent><BarsChart data={hist} x="bucket" series={[{ key: 'count', label: 'Responses', color: 'var(--chart-1)' }]} /></CardContent></Card>
         </TabsContent>
 
-        <TabsContent value="timeline"><Card><CardHeader><CardTitle>Whole call</CardTitle></CardHeader><CardContent>{d.turns.length ? <CallTimeline d={d} /> : <p className="text-sm text-muted-foreground">No speech recorded.</p>}</CardContent></Card></TabsContent>
-
-        <TabsContent value="audio" className="grid gap-6">
-          {Object.keys(sides).length === 0 ? <Card><CardContent className="py-8 text-center text-sm text-muted-foreground">Speech and audio figures are recorded for runs from the run worker onward.</CardContent></Card> : (
-            <Card className="py-0">
-              <Table>
-                <TableHeader><TableRow><TableHead>Measure</TableHead><TableHead className="text-right text-tester">Tester</TableHead><TableHead className="text-right text-target">Target</TableHead></TableRow></TableHeader>
-                <TableBody>
-                  {([['Speaking time', 'speakingSec', ' s'], ['Words per minute', 'wpm', ''], ['Average turn', 'avgTurnSec', ' s'], ['Longest turn', 'longestTurnSec', ' s'], ['Filler words', 'fillers', ''], ['Talk-overs', 'talkOvers', ''], ['Peak level', 'peakDb', ' dBFS'], ['Speech level', 'speechDb', ' dBFS'], ['Noise floor', 'noiseDb', ' dBFS'], ['Signal to noise', 'snrDb', ' dB'], ['Clipping', 'clippingPct', '%']] as const).map(([k, f, u]) => (
-                    <TableRow key={k}><TableCell>{k}</TableCell><TableCell className="text-right font-mono tabular-nums">{sides.tester?.[f] ?? '—'}{sides.tester?.[f] !== null && sides.tester?.[f] !== undefined ? u : ''}</TableCell><TableCell className="text-right font-mono tabular-nums">{sides.target?.[f] ?? '—'}{sides.target?.[f] !== null && sides.target?.[f] !== undefined ? u : ''}</TableCell></TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </Card>
-          )}
-          <Card>
-            <CardHeader><CardTitle>Recordings</CardTitle><CardDescription>Recorded in our room as the call happens: the whole call in stereo (tester left, target right), plus one file per side from its own track.</CardDescription></CardHeader>
-            <CardContent className="grid gap-4">
-              {d.hasCall && (
-                <div className="grid gap-2 rounded-md border p-3">
-                  <span className="text-sm font-medium">Whole call · stereo</span>
-                  <RecordingPlayer src={`/api/recordings/${run.id}/call`} label="the whole call" tone="call" segments={d.segments} />
-                </div>
-              )}
-              {d.sessions.map((x) => (
-                <div key={x.side} className="grid gap-2 rounded-md border p-3">
-                  <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
-                    <span className={cn('font-medium capitalize', x.side === 'tester' ? 'text-tester' : 'text-target')}>{x.side} · {x.side === 'tester' ? t.name : g.name}</span>
-                    <span className="text-xs text-muted-foreground">{x.platform} · {x.transport ?? '—'} · {x.joined ?? '—'}{x.trackSid ? ` · track ${x.trackSid}` : ''}</span>
-                  </div>
-                  {x.hasRecording ? (
-                    <RecordingPlayer src={`/api/recordings/${run.id}/${x.side}`} label={`${x.side} recording`} tone={x.side === 'tester' ? 'tester' : 'target'} segments={d.segments} />
-                  ) : <p className="text-xs text-muted-foreground">No recording for this side.</p>}
-                  {x.endReason && <p className="text-xs text-muted-foreground">Session ended: {x.endReason}</p>}
-                </div>
-              ))}
-            </CardContent>
-          </Card>
-        </TabsContent>
 
         <TabsContent value="judge">
           <Card className="py-0">

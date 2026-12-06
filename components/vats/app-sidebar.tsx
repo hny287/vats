@@ -67,7 +67,7 @@ export function AppSidebar({ user }: { user: { name: string; email: string } }) 
     // Inset shell: the sidebar sits on a tinted frame with the ASCII glow rising behind its lower half; pages float on it.
     <Sidebar variant="inset" collapsible="icon" className="[&_[data-sidebar=sidebar]]:relative [&_[data-sidebar=sidebar]]:isolate [&_[data-sidebar=sidebar]]:overflow-hidden [&_[data-sidebar=sidebar]]:bg-transparent">
       {/* the shell animation: an ASCII glow filling the bottom of the sidebar behind the user card, fading out upwards */}
-      <AsciiBg variant="shell" className="top-auto h-[480px] [mask-image:linear-gradient(to_bottom,transparent,rgba(0,0,0,0.6)_40%,black_70%)]" />
+      <AsciiBg variant="shell" className="top-auto h-[clamp(120px,calc(100svh-760px),480px)] [mask-image:linear-gradient(to_bottom,transparent,rgba(0,0,0,0.6)_40%,black_70%)]" />
       <SidebarHeader className="gap-4 p-3 pb-2">
         <Link href="/" className="flex h-10 items-center gap-2.5 px-1.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><AudioLines className="size-4" /></span>

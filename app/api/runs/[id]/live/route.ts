@@ -29,13 +29,22 @@ export async function GET(_: Request, { params }: { params: Promise<{ id: string
   }
   const starts = events.filter((e) => e.kind === 'case_start').map((e) => String((e.payload as { case?: string }).case));
   const ends = events.filter((e) => e.kind === 'case_end').map((e) => String((e.payload as { case?: string }).case));
+  // Speech segments per side (end null while still speaking) and case markers, for the live timeline.
+  const segments: { side: string; start: number; end: number | null }[] = [];
+  const open: Record<string, { side: string; start: number; end: number | null }> = {};
+  for (const e of events) {
+    if (!e.side || (e.kind !== 'speech_start' && e.kind !== 'speech_stop')) continue;
+    if (e.kind === 'speech_start' && !open[e.side]) { open[e.side] = { side: e.side, start: e.at_ms, end: null }; segments.push(open[e.side]); }
+    if (e.kind === 'speech_stop' && open[e.side]) { open[e.side].end = e.at_ms; delete open[e.side]; }
+  }
+  const marks = events.filter((e) => e.kind === 'case_start' || e.kind === 'case_end').map((e) => ({ at: e.at_ms, kind: e.kind, case: String((e.payload as { case?: string }).case) }));
   const sorted = [...latencies].sort((a, b) => a - b);
   return Response.json({
     status: run.status, stopping: !!run.stop_requested_at, score: run.score, elapsed, speaking, talkOvers,
     p50: sorted.length ? sorted[Math.floor(sorted.length / 2)] : null, lastLatency: latencies.at(-1) ?? null, responses: latencies.length,
     currentCase: starts.filter((c) => !ends.includes(c)).at(-1) ?? null, doneCases: ends, markers: starts.length + ends.length,
     cases: ((run.snapshot as { cases?: { key: string; title: string }[] }).cases ?? []).map((c) => ({ key: c.key, title: c.title })),
-    sessions,
+    sessions, segments: segments.slice(-120), marks,
     feed: events.slice(-14).reverse().map((e) => ({ at: e.at_ms, kind: e.kind, side: e.side, case: (e.payload as { case?: string }).case ?? null })),
   });
 }

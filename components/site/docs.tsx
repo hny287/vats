@@ -69,7 +69,7 @@ export function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][
 export function Note({ children, warn }: { children: React.ReactNode; warn?: boolean }) {
   const Icon = warn ? TriangleAlert : Info;
   return (
-    <div className={`mt-5 flex gap-3 rounded-[10px] border-l-2 bg-muted p-4 text-sm leading-6 ${warn ? 'border-warn' : 'border-primary'}`}>
+    <div className={`mt-5 flex gap-3 rounded-[10px] p-4 text-sm leading-6 ${warn ? 'bg-warn/10' : 'bg-muted'}`}>
       <Icon className={`mt-0.5 size-4 shrink-0 ${warn ? 'text-warn' : 'text-primary'}`} aria-hidden />
       <div>{children}</div>
     </div>
