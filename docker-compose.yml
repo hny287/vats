@@ -1,0 +1,12 @@
+services:
+  livekit:
+    image: livekit/livekit-server:v1.9
+    container_name: vats-livekit
+    command: --config /etc/livekit.yaml
+    network_mode: host
+    restart: unless-stopped
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      NODE_IP: "${LIVEKIT_NODE_IP:-127.0.0.1}"   # public IP for live listening; set LIVEKIT_NODE_IP on a server
+    volumes:
+      - ./docker/livekit/livekit.yaml:/etc/livekit.yaml:ro

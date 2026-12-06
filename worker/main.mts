@@ -1,0 +1,97 @@
+/**
+ * The run worker: claims queued runs and executes them, several at once.
+ * Started by pm2 as `vats-worker` (tsx with the react-server condition, so server-only modules load).
+ */
+import { sql } from 'kysely';
+import { db } from '@/lib/server/db';
+import { executeRun, rescoreRun } from './execute';
+import { applyRetention } from './retention';
+import { judgeFromConfig } from './judge';
+import { checkAlerts, queueReviews } from './alerts';
+import { notify } from '@/lib/server/notify';
+
+/** Tell subscribers how a run ended, and about each regression it raised. */
+async function announce(runId: string, alerts: { title: string; detail: string; severity?: string }[]) {
+  const r = await db.selectFrom('runs').innerJoin('agents as t', 't.id', 'runs.target_id').select(['runs.status', 'runs.score', 'runs.error', 't.name as target']).where('runs.id', '=', runId).executeTakeFirst();
+  if (!r) return;
+  const data = { runId, target: r.target, status: r.status, score: r.score };
+  if (r.status === 'error') await notify('run.failed', { title: `Run failed: ${r.target}`, text: r.error ?? 'No error message.', runId, data });
+  else await notify('run.finished', { title: `Run ${r.status === 'stopped' ? 'stopped' : 'finished'}: ${r.target} scored ${r.score ?? '—'}`, text: `Status ${r.status}. Score ${r.score ?? 'not scored'} out of 100.`, runId, data });
+  for (const a of alerts) await notify('regression.opened', { title: `Regression: ${a.title} (${r.target})`, text: a.detail, runId, data: { ...data, severity: a.severity ?? null } });
+}
+
+const active = new Set<string>();
+
+async function limit() {
+  const s = await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst();
+  return Math.max(1, Math.min(32, Number((s?.value as { concurrency?: number } | undefined)?.concurrency ?? 4)));
+}
+
+async function claim(): Promise<string | null> {
+  return db.transaction().execute(async (tx) => {
+    const r = await sql<{ id: string }>`select id from runs where status = 'queued' order by created_at for update skip locked limit 1`.execute(tx);
+    const id = r.rows[0]?.id;
+    if (id) await tx.updateTable('runs').set({ status: 'preparing' }).where('id', '=', id).execute();
+    return id ?? null;
+  });
+}
+
+async function tick() {
+  while (active.size < (await limit())) {
+    const id = await claim();
+    if (!id) return;
+    active.add(id);
+    void (async () => {
+      try {
+        const judge = await judgeFromConfig(id);
+        await executeRun(id, judge);
+        const [alerts, reviews] = [await checkAlerts(id), await queueReviews(id)];
+        if (alerts.length || reviews) console.log(`[run ${id.slice(0, 8)}] ${alerts.length} alert(s), ${reviews} judgment(s) sent for review`);
+        await announce(id, alerts).catch((e) => console.error('notify failed', e));
+      } catch (e) {
+        console.error(`[run ${id.slice(0, 8)}] failed:`, e);
+        await db.updateTable('runs').set({ status: 'error', error: (e as Error).message.slice(0, 500), ended_at: new Date().toISOString() }).where('id', '=', id).execute().catch(() => {});
+        const alerts = await checkAlerts(id).catch(() => []);
+        await announce(id, alerts).catch(() => {});
+      } finally { active.delete(id); }
+    })();
+  }
+}
+
+/** Rescore requests: one at a time per run, alongside live runs. */
+async function rescores() {
+  const req = await db.transaction().execute(async (tx) => {
+    const r = await sql<{ id: string; run_id: string }>`select id, run_id from run_rescores where status = 'queued' order by created_at for update skip locked limit 1`.execute(tx);
+    const row = r.rows[0];
+    if (row) await tx.updateTable('run_rescores').set({ status: 'running' }).where('id', '=', row.id).execute();
+    return row ?? null;
+  });
+  if (!req) return;
+  if (active.has(req.run_id)) { await db.updateTable('run_rescores').set({ status: 'queued' }).where('id', '=', req.id).execute(); return; }
+  active.add(req.run_id);
+  try {
+    const prev = (await db.selectFrom('runs').select('score').where('id', '=', req.run_id).executeTakeFirst())?.score ?? null;
+    await db.updateTable('run_rescores').set({ prev_score: prev }).where('id', '=', req.id).execute();
+    const score = await rescoreRun(req.id, judgeFromConfig);
+    await queueReviews(req.run_id).catch(() => 0);
+    // If this is the target's latest run, recheck its alerts against the corrected scores (resolves ones that were wrong).
+    const r = await db.selectFrom('runs').select(['target_id', 'created_at']).where('id', '=', req.run_id).executeTakeFirst();
+    const newer = r ? await db.selectFrom('runs').select('id').where('target_id', '=', r.target_id).where('created_at', '>', r.created_at as never).executeTakeFirst() : null;
+    if (r && !newer) await announce(req.run_id, await checkAlerts(req.run_id)).catch(() => {});
+    await db.updateTable('run_rescores').set({ status: 'done', new_score: score, finished_at: new Date().toISOString() }).where('id', '=', req.id).execute();
+    console.log(`[run ${req.run_id.slice(0, 8)}] rescored: ${prev ?? '—'} → ${score ?? '—'}`);
+  } catch (e) {
+    console.error(`[run ${req.run_id.slice(0, 8)}] rescore failed:`, e);
+    await db.updateTable('run_rescores').set({ status: 'error', error: (e as Error).message.slice(0, 500), finished_at: new Date().toISOString() }).where('id', '=', req.id).execute().catch(() => {});
+  } finally { active.delete(req.run_id); }
+}
+
+// Runs left mid-flight by a previous worker cannot resume: their sessions are gone.
+await db.updateTable('runs').set({ status: 'error', error: 'The worker restarted while this run was in progress.', ended_at: new Date().toISOString() }).where('status', 'in', ['preparing', 'connecting', 'live', 'collecting', 'scoring']).execute();
+// Rescores interrupted by a restart are queued again (they only read stored data, so they can simply rerun).
+await db.updateTable('run_rescores').set({ status: 'queued' }).where('status', '=', 'running').execute();
+console.log('vats worker ready');
+setInterval(() => { void tick().catch((e) => console.error('tick failed', e)); void rescores().catch((e) => console.error('rescore tick failed', e)); }, 1500);
+// Retention: once at start, then hourly.
+const retain = () => applyRetention().then((r) => { if (r.runsDeleted) console.log(`retention: deleted ${r.runsDeleted} old run(s)`); }).catch((e) => console.error('retention failed', e));
+void retain(); setInterval(retain, 3_600_000);

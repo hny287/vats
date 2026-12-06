@@ -1,0 +1,189 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+    --font-heading: var(--font-plex);
+    --color-field: var(--field);
+    --shadow-xs: 0 0 #0000;
+    --shadow-sm: 0 0 #0000;
+    --font-sans: var(--font-plex);
+    --font-mono: var(--font-plex-mono);
+    --color-tester: var(--tester);
+    --color-target: var(--target);
+    --color-ok: var(--ok);
+    --color-warn: var(--warn);
+    --color-sidebar-ring: var(--sidebar-ring);
+    --color-sidebar-border: var(--sidebar-border);
+    --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
+    --color-sidebar-accent: var(--sidebar-accent);
+    --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
+    --color-sidebar-primary: var(--sidebar-primary);
+    --color-sidebar-foreground: var(--sidebar-foreground);
+    --color-sidebar: var(--sidebar);
+    --color-chart-5: var(--chart-5);
+    --color-chart-4: var(--chart-4);
+    --color-chart-3: var(--chart-3);
+    --color-chart-2: var(--chart-2);
+    --color-chart-1: var(--chart-1);
+    --color-ring: var(--ring);
+    --color-input: var(--input);
+    --color-border: var(--border);
+    --color-destructive: var(--destructive);
+    --color-accent-foreground: var(--accent-foreground);
+    --color-accent: var(--accent);
+    --color-muted-foreground: var(--muted-foreground);
+    --color-muted: var(--muted);
+    --color-secondary-foreground: var(--secondary-foreground);
+    --color-secondary: var(--secondary);
+    --color-primary-foreground: var(--primary-foreground);
+    --color-primary: var(--primary);
+    --color-popover-foreground: var(--popover-foreground);
+    --color-popover: var(--popover);
+    --color-card-foreground: var(--card-foreground);
+    --color-card: var(--card);
+    --color-foreground: var(--foreground);
+    --color-background: var(--background);
+    --radius-sm: calc(var(--radius) * 0.6);
+    --radius-md: calc(var(--radius) * 0.8);
+    --radius-lg: var(--radius);
+    --radius-xl: calc(var(--radius) * 1.4);
+    --radius-2xl: calc(var(--radius) * 1.8);
+    --radius-3xl: calc(var(--radius) * 2.2);
+    --radius-4xl: calc(var(--radius) * 2.6);
+}
+
+/*
+ * IBM Design Language, as specified (Carbon, ibm.com): pure white canvas, #f4f4f4 for fields and alternate bands,
+ * charcoal #161616 type, IBM Blue #0f62fe as the ONLY chromatic accent (status green/yellow/red aside).
+ * Square corners, 1px #e0e0e0 hairlines, no shadows. Dark = Carbon Gray 100.
+ */
+:root {
+    --background: #ffffff;            /* canvas */
+    --foreground: #161616;            /* ink */
+    --card: #ffffff;                  /* tiles: canvas + 1px hairline */
+    --card-foreground: #161616;
+    --popover: #ffffff;
+    --popover-foreground: #161616;
+    --primary: #0f62fe;               /* IBM Blue */
+    --primary-foreground: #ffffff;
+    --secondary: #161616;             /* button-secondary: charcoal */
+    --secondary-foreground: #ffffff;
+    --muted: #f4f4f4;                 /* surface-1 */
+    --muted-foreground: #525252;      /* ink-muted */
+    --accent: #f4f4f4;                /* hover surface */
+    --accent-foreground: #161616;
+    --destructive: #da1e28;           /* error red */
+    --border: #e0e0e0;                /* hairline */
+    --input: #e0e0e0;                 /* field bottom rule (hairline) */
+    --field: #f4f4f4;                 /* text-input background */
+    --ring: #0f62fe;                  /* focus underline */
+    --tester: #161616;                /* the two sides: charcoal and blue, no second brand colour */
+    --target: #0f62fe;
+    --ok: #24a148;                    /* success green */
+    --warn: #8e6a00;                  /* warning yellow #f1c21b is unreadable as text on white: its darker step */
+    --chart-1: #0f62fe;               /* charts: blue, then neutrals */
+    --chart-2: #161616;
+    --chart-3: #8c8c8c;
+    --chart-4: #002d9c;
+    --chart-5: #c6c6c6;
+    --radius: 0rem;
+    --sidebar: #ffffff;
+    --sidebar-foreground: #161616;
+    --sidebar-primary: #0f62fe;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #f4f4f4;
+    --sidebar-accent-foreground: #161616;
+    --sidebar-border: #e0e0e0;
+    --sidebar-ring: #0f62fe;
+}
+
+.dark {
+    --background: #161616;
+    --foreground: #f4f4f4;
+    --card: #161616;
+    --card-foreground: #f4f4f4;
+    --popover: #262626;
+    --popover-foreground: #f4f4f4;
+    --primary: #0f62fe;
+    --primary-foreground: #ffffff;
+    --secondary: #f4f4f4;
+    --secondary-foreground: #161616;
+    --muted: #262626;
+    --muted-foreground: #c6c6c6;
+    --accent: #262626;
+    --accent-foreground: #f4f4f4;
+    --destructive: #fa4d56;
+    --border: #393939;
+    --input: #525252;
+    --field: #262626;
+    --ring: #4589ff;
+    --tester: #f4f4f4;
+    --target: #4589ff;
+    --ok: #42be65;
+    --warn: #f1c21b;
+    --chart-1: #4589ff;
+    --chart-2: #f4f4f4;
+    --chart-3: #8d8d8d;
+    --chart-4: #a6c8ff;
+    --chart-5: #525252;
+    --sidebar: #161616;
+    --sidebar-foreground: #f4f4f4;
+    --sidebar-primary: #4589ff;
+    --sidebar-primary-foreground: #ffffff;
+    --sidebar-accent: #262626;
+    --sidebar-accent-foreground: #f4f4f4;
+    --sidebar-border: #393939;
+    --sidebar-ring: #4589ff;
+}
+
+@layer base {
+  * { @apply border-border outline-ring/50; }
+  body { @apply bg-background text-foreground; letter-spacing: 0.16px; }
+  html { @apply font-sans; }
+  h1, h2, h3 { font-family: var(--font-heading); letter-spacing: 0; }
+  a { text-underline-offset: 2px; }
+}
+
+/*
+ * text-input: surface-1 fill, square, 11px 16px padding, 16px type, 1px hairline underneath.
+ * Focus replaces that hairline with a 2px IBM Blue underline; error with a 2px red one.
+ * Unlayered on purpose, so it wins over the component utility classes.
+ */
+[data-slot=input], [data-slot=textarea], [data-slot=select-trigger], [data-slot=input-group], button[role=combobox], .carbon-field {
+  background-color: var(--field);
+  border-width: 0 0 1px 0;
+  border-color: var(--input);
+  border-radius: 0;
+  box-shadow: none;
+  color: var(--foreground);
+  font-size: 1rem;
+  letter-spacing: 0.16px;
+}
+[data-slot=input], [data-slot=select-trigger], button[role=combobox] { height: 48px; padding-block: 11px; padding-right: 16px; }
+[data-slot=input]:not([class*='pl-']), [data-slot=select-trigger]:not([class*='pl-']), button[role=combobox]:not([class*='pl-']) { padding-left: 16px; }
+[data-slot=input][class*='pl-'] { padding-left: 40px; }
+[data-slot=textarea] { padding: 11px 16px; }
+[data-slot=input-group] { min-height: 48px; }
+[data-slot=input-group] [data-slot=input], [data-slot=input-group] [data-slot=textarea] { border-width: 0; background: transparent; }
+button[role=combobox]:hover, .carbon-field:hover { background-color: #e8e8e8; }
+.dark button[role=combobox]:hover, .dark .carbon-field:hover { background-color: #333333; }
+[data-slot=input]:focus-visible, [data-slot=textarea]:focus-visible, [data-slot=select-trigger]:focus-visible, [data-slot=input-group]:focus-within, button[role=combobox]:focus-visible, .carbon-field:focus-visible {
+  outline: none;
+  border-bottom-color: transparent;
+  box-shadow: inset 0 -2px 0 var(--ring);
+}
+[data-slot=input][aria-invalid=true], [data-slot=textarea][aria-invalid=true] { border-bottom-color: transparent; box-shadow: inset 0 -2px 0 var(--destructive); }
+[data-slot=input]::placeholder, [data-slot=textarea]::placeholder { color: #8c8c8c; }
+
+/* Side nav: the current page is a selected tab turned sideways: surface-1 plus a 3px IBM Blue edge. */
+[data-sidebar=menu-button][data-active=true] { box-shadow: inset 3px 0 0 var(--sidebar-primary); font-weight: 600; }
+
+/* Fields inside a dialog (a raised layer) use the next field tone, so they stay visible: Carbon field-02. */
+.dark [role=dialog] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger], button[role=combobox]) { background-color: #393939; }
+.dark [role=dialog] button[role=combobox]:hover { background-color: #4c4c4c; }
+/* Grid cells default to min-width: auto, so a long dropdown value pushes the layout wider than its column. */
+.grid > * { min-width: 0; }
+[data-slot=select-trigger] > [data-slot=select-value] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

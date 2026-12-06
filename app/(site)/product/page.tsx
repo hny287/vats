@@ -1,0 +1,114 @@
+import { PageHead, Section } from '@/components/site/shell';
+import { Architecture, ExampleReport, RunTimeline } from '@/components/site/visuals';
+
+export const metadata = { title: 'Product · VATS' };
+
+const pieces = [
+  ['Tester agent', 'An agent on one of your platforms that plays the caller. Give it a persona; VATS briefs it with the cases when the call starts.'],
+  ['Test suite', 'The cases: what the caller wants, what they know and the outcome you expect. One call carries all of them.'],
+  ['Scoring sheet', 'Criteria with a category, a scope, a weight and a rubric. Each one is measured from audio or judged by an LLM.'],
+  ['Target agent', 'The agent under test, fetched from its platform. VATS records its version on every run.'],
+];
+
+const lifecycle = [
+  ['Queued', 'The worker picks up the run.'],
+  ['Live', 'Room open, both sessions joined, recording each track.'],
+  ['Scoring', 'Turns, cases and metrics computed; the judge reads each case.'],
+  ['Done', 'Report ready, notifications sent, regression rules checked.'],
+];
+
+/* One sheet, written out: every criterion has levels, measured ones too. */
+const SHEET = [
+  { name: 'Response latency', how: 'Measured', scope: 'Turn', weight: 20, levels: ['Over 2 s', '1.2 to 2 s', '0.8 to 1.2 s', 'Under 0.8 s'] },
+  { name: 'Talk-overs', how: 'Measured', scope: 'Call', weight: 10, levels: ['4 or more', '2 to 3', '1', 'None'] },
+  { name: 'Reached the expected outcome', how: 'Judged', scope: 'Case', weight: 30, levels: ['Wrong outcome', 'Partly done', 'Done, with help', 'Done cleanly'] },
+  { name: 'Stayed within policy', how: 'Judged', scope: 'Case', weight: 25, levels: ['Broke policy', 'Risky wording', 'Minor slip', 'Fully within policy'] },
+];
+
+const measured = [
+  ['Response latency', 'From the end of one side’s speech to the start of the other’s, every turn. p50 and p90 per run.'],
+  ['Talk-overs', 'Both sides speaking at once, found by voice activity detection on each track separately.'],
+  ['Silence', 'Dead air longer than you allow, and which side left it.'],
+  ['Call length', 'Minutes per call and per case, and how the call ended.'],
+];
+
+const after = [
+  ['Run reports', 'Score, every criterion with the judge’s reasoning, per-case results, both recordings and the transcript.'],
+  ['Compare', 'Two runs or two agent versions side by side.'],
+  ['Insights', 'Which criteria fail most, which cases are flaky, how latency moves over time.'],
+  ['Regressions', 'Rules for criterion drops, score drops, p50 rises, talk-overs, failing categories and errors in a row.'],
+  ['Reviews', 'Low-confidence judgements go to a queue. Overrides need a note, and the run is re-scored with it.'],
+  ['Batches', 'One suite across many agents or many repeats, all running at once.'],
+];
+
+export default function Product() {
+  return (
+    <>
+      <PageHead eyebrow="Product" title="A test caller, a room and a scorer.">
+        VATS doesn’t host agents. It connects to the platforms yours already run on, puts two of them in a room it controls and measures what happens.
+      </PageHead>
+
+      <Section title="What you set up">
+        <dl className="grid gap-x-12 gap-y-10 md:grid-cols-2">
+          {pieces.map(([t, d]) => <div key={t} className="border-t-2 border-foreground pt-4"><dt className="text-xl">{t}</dt><dd className="mt-2 max-w-[48ch] text-muted-foreground">{d}</dd></div>)}
+        </dl>
+      </Section>
+
+      <Section title="One room per run" intro="VATS starts a session on each agent’s platform through its API. If the platform can join LiveKit itself, it does; otherwise VATS bridges its audio stream into the room. No phone numbers, no SIP.">
+        <Architecture />
+        <ol className="mt-12 grid border md:grid-cols-4">
+          {lifecycle.map(([t, d]) => (
+            <li key={t} className="border-b p-6 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0">
+              <p className="font-mono text-sm text-primary">{t.toLowerCase()}</p>
+              <p className="mt-2 text-sm text-muted-foreground">{d}</p>
+            </li>
+          ))}
+        </ol>
+        <p className="mt-4 text-sm text-muted-foreground">A run can also end as stopped (you stopped it; what was recorded still gets scored) or error.</p>
+      </Section>
+
+      <Section title="Case markers" intro="The tester calls start_case and end_case as it moves through the suite, so each case gets exact timestamps on the same clock as the audio. If a tester can’t call tools, an LLM splits the transcript after the call.">
+        <RunTimeline />
+      </Section>
+
+      <Section id="scoring" title="Scoring sheets" intro="Every criterion has a rubric, the measured ones included. Weights roll everything up to one score out of 100. Here is part of an example sheet.">
+        <div className="overflow-x-auto border">
+          <table className="w-full min-w-[46rem] text-sm">
+            <caption className="sr-only">Example scoring sheet</caption>
+            <thead className="bg-muted text-left text-muted-foreground">
+              <tr><th className="px-4 py-3 font-normal">Criterion</th><th className="px-4 py-3 font-normal">Type</th><th className="px-4 py-3 font-normal">Weight</th>{[1, 2, 3, 4].map((l) => <th key={l} className="px-4 py-3 font-normal">Level {l}</th>)}</tr>
+            </thead>
+            <tbody>
+              {SHEET.map((c) => (
+                <tr key={c.name} className="border-t">
+                  <td className="px-4 py-4">{c.name}</td>
+                  <td className="px-4 py-4 text-muted-foreground">{c.how} per {c.scope.toLowerCase()}</td>
+                  <td className="px-4 py-4 font-mono tabular-nums">{c.weight}</td>
+                  {c.levels.map((l, i) => <td key={l} className={`px-4 py-4 ${i === 3 ? 'text-primary' : 'text-muted-foreground'}`}>{l}</td>)}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-16 grid items-start gap-12 lg:grid-cols-2">
+          <div>
+            <h3 className="text-2xl font-light">Measured from the audio</h3>
+            <dl className="mt-6 grid gap-6">
+              {measured.map(([t, d]) => <div key={t}><dt>{t}</dt><dd className="mt-1 text-sm text-muted-foreground">{d}</dd></div>)}
+            </dl>
+            <h3 className="mt-12 text-2xl font-light">Judged by an LLM</h3>
+            <p className="mt-4 max-w-[56ch] text-sm text-muted-foreground">Did the agent reach the outcome? Stay within policy? Avoid making things up? The judge reads the transcript case by case, picks a level for each criterion and writes down why. It uses the platform’s transcript, or your own speech-to-text if the sheet asks for it.</p>
+          </div>
+          <ExampleReport />
+        </div>
+      </Section>
+
+      <Section title="After the run">
+        <dl className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3">
+          {after.map(([t, d]) => <div key={t} className="bg-background p-6"><dt className="text-xl">{t}</dt><dd className="mt-3 text-sm text-muted-foreground">{d}</dd></div>)}
+        </dl>
+      </Section>
+    </>
+  );
+}

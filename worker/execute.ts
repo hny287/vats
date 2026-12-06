@@ -1,0 +1,266 @@
+import { mkdirSync } from 'node:fs';
+import path from 'node:path';
+import { sql } from 'kysely';
+import { db } from '@/lib/server/db';
+import { unseal } from '@/lib/server/vault';
+import { markerToken, markersUrl } from '@/lib/server/markers';
+import { WavWriter, readWav, stereo, writeWav } from '@/lib/engine/audio';
+import { vadFor, type Vad } from '@/lib/engine/vad';
+import { platformAdapter } from '@/lib/adapters/platform';
+import type { Session } from '@/lib/adapters/platform/types';
+import { bridge, createRoom, deleteRoom, observe } from './room';
+import { attachText, caseSegments, metrics, segments, turns as buildTurns, type Side } from './measure';
+import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
+import { sideReport } from './sides';
+import { transcribeTrack } from './stt';
+import { splitCases } from './splitter';
+import { ensureLocal, uploadRecordings } from '@/lib/server/storage';
+import { buildModel, pickLlm } from '@/lib/server/llm';
+import { logged } from '@/lib/server/api-log';
+
+export const RECORDINGS = path.join(process.cwd(), 'data', 'recordings');
+const log = (runId: string, ...a: unknown[]) => console.log(`[run ${runId.slice(0, 8)}]`, ...a);
+const json = (v: unknown) => JSON.stringify(v);
+const now = () => new Date().toISOString();
+
+async function setStatus(runId: string, status: string, extra: Record<string, unknown> = {}) {
+  await db.updateTable('runs').set({ status, ...extra } as never).where('id', '=', runId).execute();
+}
+const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Object.entries((sealed ?? {}) as Record<string, string>).map(([k, v]) => [k, unseal(v) ?? '']));
+
+function briefing(cases: CaseRow[]) {
+  return [
+    'Stay in persona. Work through these cases in order.',
+    'Call start_case(case_id) before each case and end_case(case_id) after it.',
+    'After the last case, say goodbye and end the session.', '',
+    ...cases.map((c) => [`[${c.key}] ${c.title}`, `  intent: ${c.intent}`, `  expected outcome: ${c.expected}`, ...(c.details ? [`  details: ${c.details}`] : [])].join('\n')),
+  ].join('\n');
+}
+
+export async function executeRun(runId: string, judge: Judge | null) {
+  const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
+  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[] };
+  const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
+  const criteria = (snap.criteria ?? []) as CriterionRow[];
+  const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
+  const maxMs = Number(defaults.maxMinutes ?? 20) * 60_000, graceMs = Number(defaults.graceSeconds ?? 10) * 1000, silenceMs = Number(defaults.silenceSeconds ?? 3) * 1000;
+  const vadDefault = await db.selectFrom('components').select('adapter').where('kind', '=', 'vad').where('is_default', '=', true).executeTakeFirst();
+  const vadId = vadDefault?.adapter === 'energy' ? 'energy' : 'silero';
+  const sheetRow = await db.selectFrom('scoring_sheets').select(['transcript', 'stt_model_id']).where('id', '=', run.sheet_id).executeTakeFirst();
+
+  const load = (id: string) => db.selectFrom('agents').leftJoin('platform_connections as c', 'c.id', 'agents.connection_id').select(['agents.id', 'agents.platform', 'agents.remote_id', 'agents.config', 'agents.connection_id', 'c.credentials']).where('agents.id', '=', id).executeTakeFirstOrThrow();
+  const [tester, target] = await Promise.all([load(run.tester_id), load(run.target_id)]);
+  const room = run.room ?? `run-${runId}`;
+
+  await setStatus(runId, 'preparing');
+  log(runId, `preparing: ${cases.length} cases, ${criteria.length} criteria, VAD ${vadId}`);
+  await createRoom(room, maxMs / 60_000);
+  const t0 = Date.now();
+  await setStatus(runId, 'connecting', { started_at: new Date(t0).toISOString() });
+
+  const vads: Record<Side, Vad> = { tester: await vadFor(vadId).create(), target: await vadFor(vadId).create() };
+  // Each side is streamed to disk as it arrives (survives a crash); call.wav (stereo: tester left, target right) is written at the end.
+  const dir = path.join(RECORDINGS, runId);
+  mkdirSync(dir, { recursive: true });
+  const recs: Record<Side, WavWriter> = { tester: new WavWriter(path.join(dir, 'tester.wav')), target: new WavWriter(path.join(dir, 'target.wav')) };
+  const finishRecordings = () => {
+    for (const r of Object.values(recs)) r.close();
+    try { writeWav(path.join(dir, 'call.wav'), stereo(readWav(path.join(dir, 'tester.wav')).samples, readWav(path.join(dir, 'target.wav')).samples), 16000, 2); }
+    catch (e) { log(runId, `call.wav not written: ${(e as Error).message}`); }
+  };
+  const speech: { side: Side; kind: string; at: number }[] = [];
+  const tracks: Partial<Record<Side, string>> = {};
+  const lines: { side: Side; text: string; at: number }[] = [];
+  // Speech events go to the database about once a second, so the live view can follow the call.
+  let flushed = 0;
+  const flushSpeech = async () => {
+    const batch = speech.slice(flushed);
+    if (!batch.length) return;
+    flushed += batch.length;
+    await db.insertInto('run_events').values(batch.map((e) => ({ run_id: runId, at_ms: Math.round(e.at), kind: e.kind, side: e.side, payload: json({}) }))).execute().catch(() => {});
+  };
+  const flusher = setInterval(() => { void flushSpeech(); }, 1000);
+  const observer = await observe(room, t0, (side, frame, atMs, sid) => {
+    tracks[side] ??= sid;
+    recs[side].push(frame, Math.max(0, Math.round((atMs / 1000) * 16000)));
+    void vads[side].push(frame, atMs).then((evs) => { for (const e of evs) speech.push({ side, kind: e.kind, at: e.atMs }); });
+  });
+
+  const sessions: Partial<Record<Side, Session>> = {};
+  const bridges: { close(): Promise<void> }[] = [];
+  let endReason = 'completed';
+  try {
+    // Target first, so it is listening when the tester arrives.
+    for (const [side, a] of [['target', target], ['tester', tester]] as const) {
+      const adapter = platformAdapter(a.platform);
+      const s = await logged({ connectionId: a.connection_id, platform: a.platform, op: `openSession:${side}`, runId }, () => adapter.openSession(creds(a.credentials), {
+        runId, role: side, agent: { remoteId: a.remote_id, config: a.config as Record<string, unknown> },
+        ...(side === 'tester' ? { briefing: briefing(cases), markers: { url: markersUrl(), token: markerToken(runId) } } : {}),
+      }));
+      // Each platform also transcribes what its agent heard (the other side): keep only the agent's own words.
+      s.onTranscript((l) => { if (l.speaker === 'agent') lines.push({ side, text: l.text, at: Date.now() - t0 }); });
+      sessions[side] = s;
+      bridges.push(await bridge(room, side, s));
+      await db.insertInto('run_sessions').values({ run_id: runId, side, platform: a.platform, remote_session_id: s.remoteSessionId ?? null, transport: s.transport, joined: s.joined, started_at: now() })
+        .onConflict((oc) => oc.columns(['run_id', 'side']).doUpdateSet({ remote_session_id: s.remoteSessionId ?? null, started_at: now() })).execute();
+      log(runId, `${side} session up (${a.platform}, ${s.transport}, ${s.joined})`);
+    }
+    await setStatus(runId, 'live');
+
+    // Run until the tester finishes, either side drops, the time limit hits, or someone presses Stop.
+    const lastCase = cases[cases.length - 1]?.key;
+    endReason = await new Promise<string>((resolve) => {
+      sessions.tester!.ended.then((r) => resolve(`tester: ${r.reason}`));
+      sessions.target!.ended.then((r) => resolve(`target: ${r.reason}`));
+      const limit = setTimeout(() => resolve('max duration reached'), maxMs);
+      const poll = setInterval(async () => {
+        const r = await db.selectFrom('runs').select(['status', 'stop_requested_at']).where('id', '=', runId).executeTakeFirst();
+        if (r?.stop_requested_at || r?.status === 'stopped') resolve('stopped by user');
+        if (lastCase) {
+          const end = await db.selectFrom('run_events').select('at_ms').where('run_id', '=', runId).where('kind', '=', 'case_end').where('payload', '@>', json({ case: lastCase }) as never).executeTakeFirst();
+          if (end && Date.now() - t0 > end.at_ms + graceMs) resolve('grace after last case');
+        }
+      }, 1000);
+      void Promise.race([sessions.tester!.ended, sessions.target!.ended]).finally(() => { clearTimeout(limit); clearInterval(poll); });
+    });
+    log(runId, `ending: ${endReason}`);
+    await new Promise((r) => setTimeout(r, 1200)); // let the last audio drain through the observer
+  } catch (e) {
+    endReason = `error: ${(e as Error).message}`;
+  } finally {
+    for (const s of Object.values(sessions)) await s?.close().catch(() => {});
+    for (const b of bridges) await b.close().catch(() => {});
+    await observer.close().catch(() => {});
+    await deleteRoom(room);
+    finishRecordings();
+  }
+  const endAt = Date.now() - t0;
+  const stopped = endReason === 'stopped by user';
+  // Either side never connected: there was no conversation to score.
+  if (endReason.startsWith('error') && !(sessions.tester && sessions.target)) {
+    clearInterval(flusher);
+    await setStatus(runId, 'error', { error: endReason.slice(7), ended_at: now() });
+    log(runId, endReason);
+    return;
+  }
+
+  // Recordings, speech events and session rows.
+  for (const side of ['tester', 'target'] as const) speech.push(...vads[side].flush(endAt).map((e) => ({ side, kind: e.kind, at: e.atMs })));
+  for (const side of ['tester', 'target'] as const) {
+    await db.updateTable('run_sessions').set({ track_sid: tracks[side] ?? null, recording_key: `${runId}/${side}.wav`, ended_at: now(), end_reason: endReason }).where('run_id', '=', runId).where('side', '=', side).execute();
+  }
+  clearInterval(flusher);
+  await flushSpeech();
+
+  await scoreStored(runId, judge, { endAt, endReason, status: stopped ? 'stopped' : endReason.startsWith('error') ? 'error' : 'done', liveLines: lines, tracks, vadId });
+  // A copy to S3 when that is the default store; the local copy stays for the player and rescore until retention removes it.
+  await uploadRecordings(runId).then(async (n) => { if (n) { log(runId, `recordings copied to S3 (${n})`); await db.updateTable('runs').set({ metrics: sql`metrics || '{"s3": true}'::jsonb` }).where('id', '=', runId).execute(); } }).catch((e) => log(runId, `S3 upload failed: ${(e as Error).message}`));
+}
+
+type Line = { side: Side; text: string; at: number };
+
+/**
+ * Everything after the call, from what the run stored: speech events and case markers (run_events), the recordings,
+ * and each side's platform session (for its transcript). Used when a run ends and again by a rescore.
+ */
+export async function scoreStored(runId: string, judge: Judge | null, o: { endAt: number; endReason: string; status: string; liveLines: Line[]; tracks: Partial<Record<Side, string>>; vadId: string }) {
+  const { endAt, endReason } = o;
+  const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
+  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: CriterionRow[] };
+  const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
+  const criteria = (snap.criteria ?? []) as CriterionRow[];
+  const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
+  const silenceMs = Number(defaults.silenceSeconds ?? 3) * 1000;
+  const sheetRow = await db.selectFrom('scoring_sheets').select(['transcript', 'stt_model_id']).where('id', '=', run.sheet_id).executeTakeFirst();
+  const sheetJudge = await db.selectFrom('scoring_sheets').select('judge_model_id').where('id', '=', run.sheet_id).executeTakeFirst();
+  const load = (id: string) => db.selectFrom('agents').leftJoin('platform_connections as c', 'c.id', 'agents.connection_id').select(['agents.id', 'agents.platform', 'agents.connection_id', 'c.credentials']).where('agents.id', '=', id).executeTakeFirstOrThrow();
+  const [tester, target] = await Promise.all([load(run.tester_id), load(run.target_id)]);
+  const dir = path.join(RECORDINGS, runId);
+  const speech = (await db.selectFrom('run_events').select(['kind', 'side', 'at_ms']).where('run_id', '=', runId).where('kind', 'in', ['speech_start', 'speech_stop']).orderBy('at_ms').execute())
+    .map((e) => ({ side: e.side as Side, kind: e.kind, at: e.at_ms }));
+  const sessionRows = await db.selectFrom('run_sessions').select(['side', 'remote_session_id', 'started_at']).where('run_id', '=', runId).execute();
+  const t0 = run.started_at ? new Date(run.started_at).getTime() : 0;
+  const lines: Line[] = [...o.liveLines];
+  const tracks = o.tracks, vadId = o.vadId, stopped = o.status === 'stopped';
+
+  await setStatus(runId, 'collecting');
+  let transcriptSource = 'platform', sttNote: string | null = null;
+  if (sheetRow?.transcript === 'stt') {
+    const got: typeof lines = [];
+    for (const side of ['tester', 'target'] as const) {
+      const r = await transcribeTrack(sheetRow.stt_model_id, path.join(dir, `${side}.wav`));
+      if ('error' in r) { sttNote = r.error; break; }
+      got.push(...r.lines.map((l) => ({ side, text: l.text, at: l.start })));
+      sttNote = r.model;
+    }
+    if (got.length && !sttNote?.startsWith('No ')) { lines.length = 0; lines.push(...got); transcriptSource = 'stt'; }
+    log(runId, transcriptSource === 'stt' ? `transcribed with ${sttNote}` : `STT skipped: ${sttNote}`);
+  }
+  if (!lines.length) {
+    for (const side of ['tester', 'target'] as const) {
+      const a = side === 'tester' ? tester : target, s = sessionRows.find((x) => x.side === side);
+      const fetcher = platformAdapter(a.platform).fetchTranscript;
+      if (fetcher && s?.remote_session_id) {
+        const got = await logged({ connectionId: a.connection_id, platform: a.platform, op: 'fetchTranscript', runId }, () => fetcher(creds(a.credentials), s.remote_session_id!)).catch(() => null);
+        // Platform times count from that session's start; the room clock starts at the run's start.
+        const offset = s.started_at && t0 ? new Date(s.started_at).getTime() - t0 : 0;
+        for (const l of got ?? []) if (l.speaker === 'agent') lines.push({ side, text: l.text, at: (l.atMs ?? 0) + offset });
+      }
+    }
+  }
+
+  // Turns, cases, measurements, scores.
+  await setStatus(runId, 'scoring');
+  const segs = segments(speech, endAt);
+  const ts = buildTurns(segs);
+  attachText(ts, lines);
+  const markers = (await db.selectFrom('run_events').select(['kind', 'payload', 'at_ms']).where('run_id', '=', runId).where('kind', 'in', ['case_start', 'case_end']).execute())
+    .map((m) => ({ kind: m.kind, key: String((m.payload as { case?: string }).case), at: m.at_ms }));
+  // No markers at all (imported tester, or tools failed): let the AI find the case boundaries in the transcript.
+  let guessed: Awaited<ReturnType<typeof splitCases>> = null;
+  if (!markers.some((m) => m.kind === 'case_start') && ts.some((t) => t.text)) {
+    const pick = await pickLlm(sheetJudge?.judge_model_id);
+    if (pick) { guessed = await splitCases(buildModel(pick), cases, ts); log(runId, guessed ? `cases split by AI (${guessed.length})` : 'AI case split unusable; splitting evenly'); }
+  }
+  const cs = caseSegments(cases.map((c) => c.key), markers, ts, endAt, guessed);
+  const callMetrics = metrics(ts, segs, 0, endAt, silenceMs);
+  const caseMetrics = Object.fromEntries(cs.map((c) => [c.key, metrics(ts, segs, c.start, c.end, silenceMs)]));
+  const sides = { tester: sideReport('tester', readWav(path.join(dir, 'tester.wav')).samples, segs, ts), target: sideReport('target', readWav(path.join(dir, 'target.wav')).samples, segs, ts) };
+  const { rows, overall, perCase } = await scoreRun({ criteria, cases: cases.filter((c) => cs.some((s) => s.key === c.key)), caseMetrics, callMetrics, turns: ts, judge });
+
+  await db.transaction().execute(async (tx) => {
+    await tx.deleteFrom('turns').where('run_id', '=', runId).execute();
+    await tx.deleteFrom('case_segments').where('run_id', '=', runId).execute();
+    await tx.deleteFrom('scores').where('run_id', '=', runId).execute();
+    if (ts.length) await tx.insertInto('turns').values(ts.map((t) => ({ run_id: runId, n: t.n, case_key: t.caseKey, side: t.side, start_ms: Math.round(t.start), end_ms: Math.round(t.end), latency_ms: t.latency, text: t.text || '(no transcript)', words: t.text ? t.text.split(/\s+/).length : 0, source: transcriptSource as 'platform' | 'stt', flags: t.interrupted ? ['talk-over'] : [] }))).execute();
+    if (cs.length) await tx.insertInto('case_segments').values(cs.map((c) => ({ run_id: runId, case_key: c.key, start_ms: Math.round(c.start), end_ms: Math.round(c.end), boundary: c.boundary }))).execute();
+    if (rows.length) await tx.insertInto('scores').values(rows.map((r) => ({ run_id: runId, case_key: r.caseKey, criterion_id: null, criterion_name: r.criterion.name, value: r.value, level: r.level === null ? null : String(r.level), max_level: r.maxLevel === null ? null : String(r.maxLevel), evidence: json(r.evidence), reasoning: r.reasoning, confidence: r.confidence === null ? null : String(r.confidence), scored: r.scored }))).execute();
+    // Run-level rows per criterion, which the runs list and dashboards read.
+    const runLevel = criteria.filter((c) => c.scope !== 'call').map((c) => { const vs = rows.filter((r) => r.criterion.id === c.id && r.scored).map((r) => r.value!); return { c, v: vs.length ? Math.round(c.rollup === 'worst' ? Math.min(...vs) : vs.reduce((a, b) => a + b, 0) / vs.length) : null }; });
+    if (runLevel.length) await tx.insertInto('scores').values(runLevel.map((x) => ({ run_id: runId, case_key: null, criterion_id: null, criterion_name: x.c.name, value: x.v, level: null, max_level: null, evidence: json([]), reasoning: 'Run-level rollup', confidence: null, scored: x.v !== null }))).execute();
+    const outcome = rows.filter((r) => r.caseKey && r.criterion.name === 'Expected outcome met' && r.scored);
+    await tx.updateTable('runs').set({
+      status: o.status, score: ts.length ? overall : null, ended_at: now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
+      metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, passRate: outcome.length ? Math.round((outcome.filter((r) => r.value! >= 70).length / outcome.length) * 100) : null, endReason, perCase, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
+    }).where('id', '=', runId).execute();
+  });
+  log(runId, `done: score ${overall ?? 'n/a'}, ${ts.length} turns, ${cs.length} case segments, p50 ${callMetrics.latency_p50} ms`);
+}
+
+/** Score a finished run again from what it stored, with the reviewer's reason passed to the judge. */
+export async function rescoreRun(rescoreId: string, judgeFor: (runId: string, note: string) => Promise<Judge | null>) {
+  const req = await db.selectFrom('run_rescores').selectAll().where('id', '=', rescoreId).executeTakeFirstOrThrow();
+  const run = await db.selectFrom('runs').selectAll().where('id', '=', req.run_id).executeTakeFirstOrThrow();
+  const m = (run.metrics ?? {}) as { endReason?: string; tracks?: Partial<Record<Side, string>>; vad?: string; minutes?: number };
+  const dir = path.join(RECORDINGS, run.id);
+  await ensureLocal(run.id).catch(() => {});
+  let endAt = Math.round((m.minutes ?? 0) * 60_000);
+  try { endAt = Math.round((readWav(path.join(dir, 'tester.wav')).samples.length / 16000) * 1000); } catch { /* no recording: keep the stored length */ }
+  if (!endAt) throw new Error('This run has no recording or length to score from.');
+  log(run.id, `rescoring: ${req.reason.slice(0, 80)}`);
+  // The previous judgments are replaced: their traces and undecided review items go with them.
+  await db.deleteFrom('run_events').where('run_id', '=', run.id).where('kind', '=', 'judge_call').execute();
+  await db.deleteFrom('reviews').where('run_id', '=', run.id).where('decision', 'is', null).execute();
+  await scoreStored(run.id, await judgeFor(run.id, req.reason), { endAt, endReason: m.endReason ?? 'rescored', status: run.status, liveLines: [], tracks: m.tracks ?? {}, vadId: m.vad ?? 'silero' });
+  return (await db.selectFrom('runs').select('score').where('id', '=', run.id).executeTakeFirstOrThrow()).score;
+}
