@@ -90,11 +90,11 @@
     --chart-4: #002d9c;
     --chart-5: #c6c6c6;
     --radius: 0.625rem;
-    --sidebar: #ffffff;
+    --sidebar: #f2f6fc;               /* shell frame: a faint blue, the pages float on it */
     --sidebar-foreground: #0b0d12;
     --sidebar-primary: #0f62fe;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #edf5ff;
+    --sidebar-accent: #ffffff;        /* hovered / current item: a white pill on the frame */
     --sidebar-accent-foreground: #0b0d12;
     --sidebar-border: #cdd2dc;
     --sidebar-ring: #0f62fe;
@@ -129,7 +129,7 @@
     --chart-3: #8d8d8d;
     --chart-4: #a6c8ff;
     --chart-5: #4a5369;
-    --sidebar: #0b0d12;
+    --sidebar: #06080c;
     --sidebar-foreground: #f4f4f4;
     --sidebar-primary: #4589ff;
     --sidebar-primary-foreground: #ffffff;
@@ -177,8 +177,12 @@ button[role=combobox]:hover, .carbon-field:hover { background-color: #f5f9ff; }
 [data-slot=input][aria-invalid=true], [data-slot=textarea][aria-invalid=true] { border-color: var(--destructive); box-shadow: 0 0 0 3px color-mix(in oklab, var(--destructive) 20%, transparent); }
 [data-slot=input]::placeholder, [data-slot=textarea]::placeholder { color: color-mix(in oklab, var(--muted-foreground) 65%, transparent); }
 
-/* Side nav: the current page is a selected tab turned sideways: surface-1 plus a 3px IBM Blue edge. */
-[data-sidebar=menu-button][data-active=true] { box-shadow: inset 3px 0 0 var(--sidebar-primary); font-weight: 600; }
+/* Side nav: the current page is a raised pill with a blue icon. */
+[data-sidebar=menu-button][data-active=true] { box-shadow: 0 0 0 1px var(--sidebar-border), 0 1px 2px rgb(11 13 18 / 0.06); font-weight: 600; }
+[data-sidebar=menu-button][data-active=true] > svg { color: var(--sidebar-primary); }
+/* The page panel floating on the shell frame gets a hairline. */
+[data-slot=sidebar-inset] { border: 1px solid var(--sidebar-border); }
+@media (max-width: 767px) { [data-slot=sidebar-inset] { border: 0; } }
 
 /* Fields inside a dialog (a raised layer) use the next field tone, so they stay visible: Carbon field-02. */
 .dark [role=dialog] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger], button[role=combobox]) { background-color: #1f2535; }

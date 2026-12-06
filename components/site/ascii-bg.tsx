@@ -8,15 +8,17 @@ import GradientASCII from '@/components/GradientASCII';
 const LIGHT = ['#0f62fe', '#08bdba', '#f1c21b', '#78a9ff'];
 const DARK = ['#002d9c', '#0f62fe', '#08bdba', '#f1c21b', '#a6c8ff'];
 
-type Variant = 'hero' | 'band' | 'footer';
+type Variant = 'hero' | 'band' | 'footer' | 'shell';
 const GLOW: Record<Variant, string> = {
   hero: 'bg-[radial-gradient(ellipse_75%_60%_at_50%_100%,rgba(241,194,27,0.35),rgba(8,189,186,0.28)_30%,rgba(15,98,254,0.25)_55%,transparent_80%)]',
   band: 'bg-[radial-gradient(ellipse_60%_90%_at_85%_60%,rgba(8,189,186,0.18),rgba(15,98,254,0.14)_45%,transparent_75%)]',
   footer: 'bg-[radial-gradient(ellipse_60%_100%_at_80%_50%,rgba(15,98,254,0.25),rgba(8,189,186,0.12)_50%,transparent_80%)]',
+  shell: 'bg-[radial-gradient(ellipse_120%_80%_at_50%_100%,rgba(241,194,27,0.22),rgba(8,189,186,0.18)_30%,rgba(15,98,254,0.14)_55%,transparent_80%)]',
 };
 const PRESET: Record<Variant, { shape: 'rise' | 'horizon' | 'pinch'; cellSize: number; glyphOpacity: number; gradientOpacity: number; density: number; click: 'wave' | 'none'; scale: number; softness: number }> = {
   hero: { shape: 'rise', cellSize: 16, glyphOpacity: 0.9, gradientOpacity: 0.75, density: 0.8, click: 'wave', scale: 1.45, softness: 0.25 },
   band: { shape: 'horizon', cellSize: 14, glyphOpacity: 0.55, gradientOpacity: 0.45, density: 0.7, click: 'none', scale: 1.5, softness: 0.35 },
+  shell: { shape: 'rise', cellSize: 12, glyphOpacity: 0.9, gradientOpacity: 0.75, density: 0.8, click: 'none', scale: 1.2, softness: 0.25 },
   footer: { shape: 'pinch', cellSize: 14, glyphOpacity: 0.6, gradientOpacity: 0.5, density: 0.7, click: 'none', scale: 1.6, softness: 0.35 },
 };
 
