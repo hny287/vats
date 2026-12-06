@@ -34,7 +34,7 @@ export function DocsPager({ tree }: { tree: Tree }) {
   if (i < 0) return null;
   const prev = flat[i - 1], next = flat[i + 1];
   return (
-    <div className="mt-20 grid gap-px border bg-border sm:grid-cols-2">
+    <div className="mt-20 grid gap-px border bg-border sm:grid-cols-2 rounded-[10px] overflow-hidden">
       {prev ? <Link href={prev[0]} className="bg-background p-5 hover:bg-muted"><span className="flex items-center gap-1 text-xs text-muted-foreground"><ArrowLeft className="size-3" /> Previous</span><span className="mt-1 block">{prev[1]}</span></Link> : <span className="hidden bg-background sm:block" />}
       {next && <Link href={next[0]} className="bg-background p-5 text-right hover:bg-muted"><span className="flex items-center justify-end gap-1 text-xs text-muted-foreground">Next <ArrowRight className="size-3" /></span><span className="mt-1 block">{next[1]}</span></Link>}
     </div>

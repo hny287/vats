@@ -99,7 +99,7 @@ const CRITERIA = [
 export function ExampleReport() {
   const total = Math.round(CRITERIA.reduce((s, c) => s + c.weight * (c.level / 4) * 100, 0) / 100);
   return (
-    <figure className="border bg-background">
+    <figure className="border bg-background rounded-[10px] overflow-hidden">
       <figcaption className="flex items-end justify-between border-b px-6 py-5">
         <div><p className="text-xs text-muted-foreground">Example report</p><p className="mt-1 text-xl">Booking agent, Reservations suite</p></div>
         <p className="text-5xl font-light tabular-nums">{total}<span className="text-lg text-muted-foreground">/100</span></p>
@@ -128,7 +128,7 @@ export function ExampleReport() {
 
 function Node({ icon: Icon, title, lines, strong }: { icon: typeof Bot; title: string; lines: string[]; strong?: boolean }) {
   return (
-    <div className="border bg-background p-5">
+    <div className="border bg-background p-5 rounded-[10px] overflow-hidden">
       <Icon className="size-5 text-primary" aria-hidden />
       <p className="mt-4 text-lg">{title}</p>
       <ul className="mt-2 grid gap-1 text-sm text-muted-foreground">{lines.map((l) => <li key={l}>{l}</li>)}</ul>
@@ -142,10 +142,10 @@ export function Architecture() {
     <figure className="grid items-stretch gap-3 lg:grid-cols-[1fr_auto_1.4fr_auto_1fr]">
       <Node icon={Bot} title="Tester agent" lines={['On Vapi, Bolna, Retell…', 'Plays the caller', 'Calls start_case / end_case']} />
       <div className="grid place-items-center text-muted-foreground"><ArrowLeftRight className="size-5 rotate-90 lg:rotate-0" aria-hidden /></div>
-      <div className="grid gap-3 border-2 border-primary bg-background p-5">
+      <div className="grid gap-3 border-2 border-primary bg-background p-5 rounded-[10px] overflow-hidden">
         <div className="flex items-center gap-2"><Radio className="size-5 text-primary" aria-hidden /><p className="text-lg">VATS room</p></div>
         <p className="text-sm text-muted-foreground">One LiveKit room per run. Each side arrives as its own audio track.</p>
-        <div className="grid gap-px bg-border sm:grid-cols-3">
+        <div className="grid gap-px bg-border sm:grid-cols-3 rounded-[10px] overflow-hidden">
           {[[Mic, 'Voice activity', 'Turns and gaps per track'], [AudioLines, 'Recorder', 'Both tracks, separately'], [Gavel, 'Judge', 'Your LLM scores the rubric']].map(([I, t, d]) => {
             const Icon = I as typeof Bot;
             return <div key={t as string} className="bg-background p-3"><Icon className="size-4" aria-hidden /><p className="mt-2 text-sm">{t as string}</p><p className="text-xs text-muted-foreground">{d as string}</p></div>;

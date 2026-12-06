@@ -37,7 +37,7 @@ export default function Integrations() {
       </PageHead>
       {groups.map((g) => (
         <Section key={g.title} title={g.title} intro={g.intro}>
-          <ul className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3">
+          <ul className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3 rounded-[10px] overflow-hidden">
             {g.rows.map(([name, note, tag]) => (
               <li key={name} className="bg-background p-6">
                 <div className="flex items-center justify-between gap-2"><h3 className="text-xl">{name}</h3>{tag && <span className="bg-muted px-2 py-0.5 text-xs">{tag}</span>}</div>

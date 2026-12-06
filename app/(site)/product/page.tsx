@@ -56,7 +56,7 @@ export default function Product() {
 
       <Section title="One room per run" intro="VATS starts a session on each agent’s platform through its API. If the platform can join LiveKit itself, it does; otherwise VATS bridges its audio stream into the room. No phone numbers, no SIP.">
         <Architecture />
-        <ol className="mt-12 grid border md:grid-cols-4">
+        <ol className="mt-12 grid border md:grid-cols-4 rounded-[10px] overflow-hidden">
           {lifecycle.map(([t, d]) => (
             <li key={t} className="border-b p-6 last:border-b-0 md:border-b-0 md:border-r md:last:border-r-0">
               <p className="font-mono text-sm text-primary">{t.toLowerCase()}</p>
@@ -72,7 +72,7 @@ export default function Product() {
       </Section>
 
       <Section id="scoring" title="Scoring sheets" intro="Every criterion has a rubric, the measured ones included. Weights roll everything up to one score out of 100. Here is part of an example sheet.">
-        <div className="overflow-x-auto border">
+        <div className="overflow-x-auto border rounded-[10px]">
           <table className="w-full min-w-[46rem] text-sm">
             <caption className="sr-only">Example scoring sheet</caption>
             <thead className="bg-muted text-left text-muted-foreground">
@@ -105,7 +105,7 @@ export default function Product() {
       </Section>
 
       <Section title="After the run">
-        <dl className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3">
+        <dl className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3 rounded-[10px] overflow-hidden">
           {after.map(([t, d]) => <div key={t} className="bg-background p-6"><dt className="text-xl">{t}</dt><dd className="mt-3 text-sm text-muted-foreground">{d}</dd></div>)}
         </dl>
       </Section>

@@ -5,7 +5,7 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme inline {
-    --font-heading: var(--font-plex);
+    --font-heading: var(--font-site);   /* Bricolage Grotesque for headings, as on the website; body stays IBM Plex */
     --color-field: var(--field);
     --shadow-xs: 0 0 #0000;
     --shadow-sm: 0 0 #0000;
@@ -58,7 +58,7 @@
 /*
  * IBM Design Language, as specified (Carbon, ibm.com): pure white canvas, #f4f4f4 for fields and alternate bands,
  * charcoal #161616 type, IBM Blue #0f62fe as the ONLY chromatic accent (status green/yellow/red aside).
- * Square corners, 1px #e0e0e0 hairlines, no shadows. Dark = Carbon Gray 100.
+ * Square corners, 1px #cdd2dc hairlines, no shadows. Dark = ink #0b0d12 with blue-tinted panels (no grey), like the website.
  */
 :root {
     --background: #ffffff;            /* canvas */
@@ -72,12 +72,12 @@
     --secondary: #161616;             /* button-secondary: charcoal */
     --secondary-foreground: #ffffff;
     --muted: #f4f4f4;                 /* surface-1 */
-    --muted-foreground: #525252;      /* ink-muted */
+    --muted-foreground: #3d4452;      /* ink-muted */
     --accent: #f4f4f4;                /* hover surface */
     --accent-foreground: #161616;
     --destructive: #da1e28;           /* error red */
-    --border: #e0e0e0;                /* hairline */
-    --input: #e0e0e0;                 /* field bottom rule (hairline) */
+    --border: #cdd2dc;                /* hairline (stronger than Carbon's #e0e0e0) */
+    --input: #cdd2dc;                 /* field bottom rule (hairline) */
     --field: #f4f4f4;                 /* text-input background */
     --ring: #0f62fe;                  /* focus underline */
     --tester: #161616;                /* the two sides: charcoal and blue, no second brand colour */
@@ -96,29 +96,29 @@
     --sidebar-primary-foreground: #ffffff;
     --sidebar-accent: #f4f4f4;
     --sidebar-accent-foreground: #161616;
-    --sidebar-border: #e0e0e0;
+    --sidebar-border: #cdd2dc;
     --sidebar-ring: #0f62fe;
 }
 
 .dark {
-    --background: #161616;
+    --background: #0b0d12;
     --foreground: #f4f4f4;
-    --card: #161616;
+    --card: #0b0d12;
     --card-foreground: #f4f4f4;
-    --popover: #262626;
+    --popover: #121624;
     --popover-foreground: #f4f4f4;
     --primary: #0f62fe;
     --primary-foreground: #ffffff;
     --secondary: #f4f4f4;
-    --secondary-foreground: #161616;
-    --muted: #262626;
-    --muted-foreground: #c6c6c6;
-    --accent: #262626;
+    --secondary-foreground: #0b0d12;
+    --muted: #161a26;
+    --muted-foreground: #c9cfdb;
+    --accent: #161a26;
     --accent-foreground: #f4f4f4;
     --destructive: #fa4d56;
-    --border: #393939;
-    --input: #525252;
-    --field: #262626;
+    --border: #3a4258;
+    --input: #4a5369;
+    --field: #161a26;
     --ring: #4589ff;
     --tester: #f4f4f4;
     --target: #4589ff;
@@ -128,14 +128,14 @@
     --chart-2: #f4f4f4;
     --chart-3: #8d8d8d;
     --chart-4: #a6c8ff;
-    --chart-5: #525252;
-    --sidebar: #161616;
+    --chart-5: #4a5369;
+    --sidebar: #0b0d12;
     --sidebar-foreground: #f4f4f4;
     --sidebar-primary: #4589ff;
     --sidebar-primary-foreground: #ffffff;
-    --sidebar-accent: #262626;
+    --sidebar-accent: #161a26;
     --sidebar-accent-foreground: #f4f4f4;
-    --sidebar-border: #393939;
+    --sidebar-border: #3a4258;
     --sidebar-ring: #4589ff;
 }
 
@@ -169,7 +169,7 @@
 [data-slot=input-group] { min-height: 48px; }
 [data-slot=input-group] [data-slot=input], [data-slot=input-group] [data-slot=textarea] { border-width: 0; background: transparent; }
 button[role=combobox]:hover, .carbon-field:hover { background-color: #e8e8e8; }
-.dark button[role=combobox]:hover, .dark .carbon-field:hover { background-color: #333333; }
+.dark button[role=combobox]:hover, .dark .carbon-field:hover { background-color: #1f2535; }
 [data-slot=input]:focus-visible, [data-slot=textarea]:focus-visible, [data-slot=select-trigger]:focus-visible, [data-slot=input-group]:focus-within, button[role=combobox]:focus-visible, .carbon-field:focus-visible {
   outline: none;
   border-bottom-color: transparent;
@@ -182,8 +182,8 @@ button[role=combobox]:hover, .carbon-field:hover { background-color: #e8e8e8; }
 [data-sidebar=menu-button][data-active=true] { box-shadow: inset 3px 0 0 var(--sidebar-primary); font-weight: 600; }
 
 /* Fields inside a dialog (a raised layer) use the next field tone, so they stay visible: Carbon field-02. */
-.dark [role=dialog] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger], button[role=combobox]) { background-color: #393939; }
-.dark [role=dialog] button[role=combobox]:hover { background-color: #4c4c4c; }
+.dark [role=dialog] :is([data-slot=input], [data-slot=textarea], [data-slot=select-trigger], button[role=combobox]) { background-color: #1f2535; }
+.dark [role=dialog] button[role=combobox]:hover { background-color: #283048; }
 /* Grid cells default to min-width: auto, so a long dropdown value pushes the layout wider than its column. */
 .grid > * { min-width: 0; }
 [data-slot=select-trigger] > [data-slot=select-value] { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

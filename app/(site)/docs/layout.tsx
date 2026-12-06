@@ -15,7 +15,7 @@ export default function DocsLayout({ children }: { children: React.ReactNode }) 
     <div className="mx-auto grid max-w-7xl gap-10 px-6 py-12 lg:grid-cols-[15rem_1fr]">
       <aside className="lg:sticky lg:top-16 lg:max-h-[calc(100dvh-5rem)] lg:self-start lg:overflow-y-auto">
         {/* phones: collapsible; desktop: always open */}
-        <details className="border lg:hidden">
+        <details className="border lg:hidden rounded-[10px] overflow-hidden">
           <summary className="cursor-pointer px-4 py-3 text-sm">Documentation menu</summary>
           <div className="border-t p-4"><DocsSidebar tree={DOCS} /></div>
         </details>

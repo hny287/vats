@@ -20,7 +20,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
           {/* ponytail: native <details> menu on mobile, no JS */}
           <details className="relative lg:hidden">
             <summary className="grid size-10 cursor-pointer list-none place-items-center" aria-label="Menu"><Menu className="size-5" /></summary>
-            <nav aria-label="Mobile" className="absolute right-0 top-11 grid w-48 border bg-background">
+            <nav aria-label="Mobile" className="absolute right-0 top-11 grid w-48 border bg-background rounded-[10px]">
               {nav.map(([href, label]) => <Link key={href} href={href} className="px-4 py-3 text-sm hover:bg-accent">{label}</Link>)}
             </nav>
           </details>
@@ -88,5 +88,5 @@ export function Tiles({ items, cols = 'sm:grid-cols-2 lg:grid-cols-3' }: { items
 }
 
 export function Code({ children }: { children: string }) {
-  return <pre className="overflow-x-auto bg-[#0b0d12] p-6 font-mono text-sm leading-relaxed text-[#f4f4f4] dark:border dark:border-white/15"><code>{children}</code></pre>;
+  return <pre className="overflow-x-auto rounded-[10px] bg-[#0b0d12] p-6 font-mono text-sm leading-relaxed text-[#f4f4f4] dark:border dark:border-white/15"><code>{children}</code></pre>;
 }

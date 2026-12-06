@@ -19,7 +19,7 @@ export default function DocsHome() {
         VATS, the Voice Agent Test Simulator, tests voice agents by putting a tester agent and your agent in the same room, letting them talk through your test cases, and scoring the call from the audio and the transcript.
       </DocTitle>
 
-      <div className="grid gap-px border bg-border sm:grid-cols-2">
+      <div className="grid gap-px border bg-border sm:grid-cols-2 rounded-[10px] overflow-hidden">
         {paths.map(([href, t, d]) => (
           <Link key={href} href={href} className="bg-background p-5 hover:bg-muted">
             <span className="block text-lg">{t}</span>

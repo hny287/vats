@@ -86,12 +86,12 @@ export default function UseCases() {
               <h2 className="text-3xl font-light">{u.title}</h2>
               <p className="mt-4 max-w-[62ch] text-muted-foreground">{u.why}</p>
 
-              <div className="mt-8 grid gap-px border bg-border md:grid-cols-[1fr_2fr]">
+              <div className="mt-8 grid gap-px border bg-border md:grid-cols-[1fr_2fr] rounded-[10px] overflow-hidden">
                 <div className="bg-background p-6">
                   <h3 className="text-sm text-muted-foreground">Tester persona</h3>
                   <p className="mt-2">{u.tester}</p>
                   <h3 className="mt-8 text-sm text-muted-foreground">Scored on</h3>
-                  <ul className="mt-2 flex flex-wrap gap-2">{u.criteria.map((c) => <li key={c} className="border bg-background px-2 py-1 text-xs">{c}</li>)}</ul>
+                  <ul className="mt-2 flex flex-wrap gap-2">{u.criteria.map((c) => <li key={c} className="border bg-background px-2 py-1 text-xs rounded-[10px] overflow-hidden">{c}</li>)}</ul>
                 </div>
                 <div className="bg-background">
                   <h3 className="border-b px-6 py-3 text-sm text-muted-foreground">Example test cases</h3>

@@ -35,8 +35,8 @@ export function C({ children }: { children: React.ReactNode }) {
 }
 export function Pre({ children, title }: { children: string; title?: string }) {
   return (
-    <figure className="mt-5">
-      {title && <figcaption className="border border-b-0 bg-muted px-4 py-2 font-mono text-xs text-muted-foreground">{title}</figcaption>}
+    <figure className="mt-5 overflow-hidden rounded-[10px]">
+      {title && <figcaption className="border border-b-0 bg-muted px-4 py-2 font-mono text-xs text-muted-foreground rounded-[10px] overflow-hidden">{title}</figcaption>}
       <pre className="overflow-x-auto bg-[#0b0d12] p-5 font-mono text-[13px] leading-relaxed text-[#f4f4f4] dark:border dark:border-white/15"><code>{children}</code></pre>
     </figure>
   );
@@ -58,7 +58,7 @@ export function Steps({ items }: { items: [string, React.ReactNode][] }) {
 }
 export function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][] }) {
   return (
-    <div className="mt-5 overflow-x-auto border">
+    <div className="mt-5 overflow-x-auto border rounded-[10px]">
       <table className="w-full text-sm">
         <thead className="bg-muted text-left"><tr>{head.map((h) => <th key={h} className="px-4 py-2.5 font-normal text-muted-foreground">{h}</th>)}</tr></thead>
         <tbody>{rows.map((r, i) => <tr key={i} className="border-t align-top">{r.map((c, j) => <td key={j} className="px-4 py-3 leading-6">{c}</td>)}</tr>)}</tbody>
@@ -69,7 +69,7 @@ export function Table({ head, rows }: { head: string[]; rows: React.ReactNode[][
 export function Note({ children, warn }: { children: React.ReactNode; warn?: boolean }) {
   const Icon = warn ? TriangleAlert : Info;
   return (
-    <div className={`mt-5 flex gap-3 border-l-2 bg-muted p-4 text-sm leading-6 ${warn ? 'border-warn' : 'border-primary'}`}>
+    <div className={`mt-5 flex gap-3 rounded-[10px] border-l-2 bg-muted p-4 text-sm leading-6 ${warn ? 'border-warn' : 'border-primary'}`}>
       <Icon className={`mt-0.5 size-4 shrink-0 ${warn ? 'text-warn' : 'text-primary'}`} aria-hidden />
       <div>{children}</div>
     </div>

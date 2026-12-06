@@ -45,7 +45,7 @@ export default function Home() {
             </div>
             <div>
               <p className="max-w-[30rem] text-lg text-muted-foreground">A tester agent calls yours, works through your test cases out loud, and VATS scores every turn.</p>
-              <div className="mt-8 flex flex-wrap gap-px">
+              <div className="mt-8 flex flex-wrap gap-3">
                 <Button asChild><Link href="/login">Sign in <ArrowRight data-icon="inline-end" /></Link></Button>
                 <Button asChild variant="outline" className="dark:border-white dark:bg-transparent dark:text-white dark:hover:bg-white dark:hover:text-[#0b0d12]"><Link href="/product">How it works</Link></Button>
               </div>
@@ -71,7 +71,7 @@ export default function Home() {
       <section className="mx-auto max-w-7xl px-6 py-24">
         <h2 className="max-w-3xl text-3xl font-light md:text-4xl">Text evals can’t hear what breaks a voice call.</h2>
         <p className="mt-4 max-w-[60ch] text-muted-foreground">Most failures in voice happen between the words: slow answers, interruptions, silence. VATS sits in the audio path, so it hears them.</p>
-        <div className="mt-12 grid border md:grid-cols-2">
+        <div className="mt-12 grid border md:grid-cols-2 rounded-[10px] overflow-hidden">
           <div>
             <p className="border-b px-6 py-4 text-sm text-muted-foreground">Transcript replay</p>
             <ul>{compare.map(([a]) => <li key={a} className="flex gap-3 px-6 py-4 text-muted-foreground"><Minus className="mt-1 size-4 shrink-0" aria-hidden />{a}</li>)}</ul>
@@ -119,7 +119,7 @@ export default function Home() {
       <section className="border-t">
         <div className="mx-auto max-w-7xl px-6 py-24">
           <h2 className="text-3xl font-light md:text-4xl">Built for the week after launch.</h2>
-          <div className="mt-12 grid gap-px border bg-border md:grid-cols-6">
+          <div className="mt-12 grid gap-px border bg-border md:grid-cols-6 rounded-[10px] overflow-hidden">
             <div className="bg-background p-8 md:col-span-4 md:row-span-2">
               <h3 className="text-2xl font-light">Regressions open and close themselves</h3>
               <p className="mt-3 max-w-[48ch] text-sm text-muted-foreground">Set rules for score drops, latency rises, talk-overs or failing categories. An alert opens once, counts repeats, and resolves when the agent recovers.</p>
@@ -166,7 +166,7 @@ export default function Home() {
       <section className="border-t">
         <div className="mx-auto max-w-7xl px-6 py-24">
           <h2 className="text-3xl font-light md:text-4xl">Works where your agents already run.</h2>
-          <ul className="mt-12 grid grid-cols-2 gap-px border bg-border sm:grid-cols-3 lg:grid-cols-7">
+          <ul className="mt-12 grid grid-cols-2 gap-px border bg-border sm:grid-cols-3 lg:grid-cols-7 rounded-[10px] overflow-hidden">
             {platforms.map(([p, how]) => (
               <li key={p} className="bg-background p-5 last:col-span-2 sm:last:col-span-3 lg:last:col-span-1">
                 <p>{p}</p>
