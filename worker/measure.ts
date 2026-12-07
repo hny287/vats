@@ -82,9 +82,15 @@ export function metrics(ts: Turn[], segs: Seg[], from: number, to: number, silen
   const inT = ts.filter((t) => t.start >= from && t.start < to);
   const inS = segs.filter((s) => s.start >= from && s.start < to);
   const lat = inT.filter((t) => t.side === 'target' && t.latency !== null).map((t) => t.latency!);
-  let silences = 0, longest = 0, cursor: number | null = null;
+  // Long silences are the target's: a quiet gap counts only when the target is the one who speaks next (it was slow to
+  // answer, or paused mid-turn). Gaps before the tester speaks are our test caller thinking, not the agent under test.
+  let silences = 0, longest = 0, slowAnswers = 0, pauses = 0, cursor: number | null = null, lastSide: Side | null = null;
   for (const s of inS) {
-    if (cursor !== null && s.start - cursor > silenceMs) { silences++; longest = Math.max(longest, s.start - cursor); }
+    if (cursor !== null && s.start - cursor > silenceMs && s.side === 'target') {
+      silences++; longest = Math.max(longest, s.start - cursor);
+      if (lastSide === 'target') pauses++; else slowAnswers++;
+    }
+    if (s.end >= (cursor ?? 0)) lastSide = s.side;
     cursor = Math.max(cursor ?? 0, s.end);
   }
   const overlaps = (a: Seg, b: Seg) => Math.min(a.end, b.end) - Math.max(a.start, b.start);
@@ -95,7 +101,7 @@ export function metrics(ts: Turn[], segs: Seg[], from: number, to: number, silen
   const firstTarget = inS.find((s) => s.side === 'target');
   return {
     latency_p50: pct(lat, 50), latency_p90: pct(lat, 90), latency_max: lat.length ? Math.max(...lat) : null,
-    silences_over_3s: silences, longest_silence: longest, talk_over_count: talkOver.length,
+    silences_over_3s: silences, longest_silence: longest, silences_slow_answer: slowAnswers, silences_mid_turn: pauses, talk_over_count: talkOver.length,
     barge_in_yield: bargeIns.length ? Math.round(bargeIns.reduce((a, b) => a + b, 0) / bargeIns.length) : null,
     talk_ratio: tt + tg ? Math.round((tg / (tt + tg)) * 100) : null,
     turns: inT.length, target_turns: inT.filter((t) => t.side === 'target').length, duration_ms: Math.round(to - from),

@@ -102,7 +102,15 @@ export const vapi: PlatformAdapter = {
       method: 'POST', headers: auth(c),
       json: {
         assistantId: i.agent.remoteId,
-        ...(i.briefing ? { assistantOverrides: { variableValues: { briefing: i.briefing, run_id: i.runId }, ...briefImported(i.agent.config, i.briefing, i.markers?.url) } } : {}),
+        ...(i.briefing || i.waitForGreeting ? { assistantOverrides: {
+          ...(i.briefing ? { variableValues: { briefing: i.briefing, run_id: i.runId }, ...briefImported(i.agent.config, i.briefing, i.markers?.url) } : {}),
+          // The target greets first: listen and answer it. Speaking our own first line too makes both talk at once, and
+          // a Vapi target doesn't hear words spoken over its greeting (a run once deadlocked that way and ended at 26 s).
+          // Its own fixed first line goes too: in this mode Vapi plays it on the first fragment it hears, i.e. over the
+          // greeting. And it waits for 1.2 s of quiet (Vapi's default is 0.4 s), so pauses inside the greeting don't
+          // count as the target being done. Only the tester's session changes; the target under test is untouched.
+          ...(i.waitForGreeting ? { firstMessageMode: 'assistant-waits-for-user', firstMessage: '', startSpeakingPlan: { waitSeconds: 1.2 } } : {}),
+        } } : {}),
         transport: { provider: 'vapi.websocket', audioFormat: { format: 'pcm_s16le', container: 'raw', sampleRate: 16000 } },
       },
     });
@@ -125,7 +133,7 @@ export const vapi: PlatformAdapter = {
       onJson: (m, emit) => {
         if (m.type === 'transcript' && m.transcriptType === 'final' && typeof m.transcript === 'string') emit.transcript({ speaker: m.role === 'user' ? 'user' : 'agent', text: m.transcript });
         if (m.type === 'status-update' && m.status === 'ended') emit.end(String(m.endedReason ?? 'call ended'));
-        if (m.type === 'hang') emit.end('assistant hung up');
+        // Not 'hang': Vapi sends it when the assistant is slow to answer, not when it hangs up.
       },
     }).catch(async (e) => { await hangUp(); throw e; });
     const close = session.close.bind(session);

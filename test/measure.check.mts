@@ -19,3 +19,19 @@ const segs3 = caseSegments(['c1', 'c2'], [], ts3 as never, 50000, [{ key: 'c1', 
 assert.deepEqual(segs3.map((x) => [x.key, x.boundary]), [['c1', 'inferred'], ['c2', 'inferred']]);
 assert.deepEqual(ts3.map((t) => t.caseKey), ['c1', 'c1', 'c2', 'c2']);
 console.log('measure AI-split check ok');
+
+// Long silences count only the target's: before it answers, or inside its own turn. The tester's thinking time doesn't.
+{
+  const { metrics } = await import('../worker/measure');
+  const seg = (side: 'tester' | 'target', start: number, end: number) => ({ side, start, end });
+  const segs = [
+    seg('target', 0, 2000),      // greeting
+    seg('tester', 6000, 7000),   // tester thought 4 s: not counted
+    seg('target', 11000, 12000), // target slow to answer (4 s): counted
+    seg('target', 16000, 17000), // target paused mid-turn (4 s): counted
+    seg('tester', 18000, 19000), // quick tester reply
+  ];
+  const m = metrics([], segs, 0, 20000);
+  if (m.silences_over_3s !== 2 || m.silences_slow_answer !== 1 || m.silences_mid_turn !== 1 || m.longest_silence !== 4000) throw new Error(`target-only silences wrong: ${JSON.stringify(m)}`);
+  console.log('target-only silences ok');
+}

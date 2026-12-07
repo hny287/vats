@@ -120,7 +120,7 @@ export default function RunsPage() {
                       <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="font-mono">{r.id.slice(0, 8)}</span><PlatformBadge id={t.platform} /><PlatformBadge id={g.platform} /><span className="font-mono">{r.version}</span></div>
                     </TableCell>
                     <TableCell className="text-sm">{suite(r.suite).name}</TableCell>
-                    <TableCell><StatusBadge status={r.status} /></TableCell>
+                    <TableCell><StatusBadge status={r.status} coverage={r.coverage} /></TableCell>
                     <TableCell className="whitespace-nowrap text-muted-foreground">{r.started}</TableCell>
                     <TableCell className="text-right font-mono tabular-nums">{r.duration}</TableCell>
                     <TableCell className="text-right font-mono text-xs tabular-nums">{r.p50 ? `${r.p50} ms` : '—'}</TableCell>

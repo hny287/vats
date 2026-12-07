@@ -46,7 +46,7 @@ export function Compare() {
   const ga = side(a), gb = side(b);
   const label = (r: typeof a) => `${r.id} · ${targetName(r.target)} ${r.version} · ${r.started}`;
   const rows: [string, number, number, boolean, string][] = [
-    ['Overall score', a.score ?? 0, b.score ?? 0, false, ''], ['Expected outcomes met', a.passRate, b.passRate, false, '%'], ['Latency p50', a.p50, b.p50, true, ' ms'], ['Latency p90', a.p90, b.p90, true, ' ms'],
+    ['Overall score', a.score ?? 0, b.score ?? 0, false, ''], ['Outcome pass rate', a.passRate, b.passRate, false, '%'], ['Latency p50', a.p50, b.p50, true, ' ms'], ['Latency p90', a.p90, b.p90, true, ' ms'],
     ['Talk-overs', a.talkOvers, b.talkOvers, true, ''], ['Silences > 3 s', a.silences, b.silences, true, ''], ['Talk ratio (target)', a.talkRatio ?? 0, b.talkRatio ?? 0, false, '%'], ['Cost', a.cost, b.cost, true, ' $'],
   ];
 

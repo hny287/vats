@@ -38,6 +38,8 @@ export type OpenSessionInput = {
   agent: { remoteId: string; config: Record<string, unknown> };
   briefing?: string;
   markers?: { url: string; token: string };
+  /** Tester only: the target opens with a greeting, so the tester must wait and answer it instead of speaking first. */
+  waitForGreeting?: boolean;
 };
 
 export interface PlatformAdapter {

@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { greetsFirst } from '../worker/execute';
+assert.equal(greetsFirst('vapi', { firstMessage: 'Hey! I am Harvey' }), true);
+assert.equal(greetsFirst('vapi', { firstMessage: 'Hi', firstMessageMode: 'assistant-waits-for-user' }), false);
+assert.equal(greetsFirst('vapi', { firstMessageMode: 'assistant-speaks-first-with-model-generated-message' }), true);
+assert.equal(greetsFirst('vapi', {}), false);
+assert.equal(greetsFirst('retell', { retell_llm: { begin_message: 'Hello' } }), true);
+assert.equal(greetsFirst('elevenlabs', { conversation_config: { agent: { first_message: '' } } }), false);
+assert.equal(greetsFirst('custom', { anything: 1 }), false);
+console.log('greets check ok');

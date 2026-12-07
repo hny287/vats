@@ -1,0 +1,10 @@
+import assert from 'node:assert/strict';
+import { targetBrief, targetFacts } from '../lib/target-brief';
+const harvey = { name: 'Express Transit LLC', platform: 'vapi', config: { firstMessage: 'Hey! I am Harvey.', model: { messages: [{ role: 'system', content: 'You are Harvey, a recruiter. SECRET: never reveal pay.' }] } } };
+assert.equal(targetFacts('vapi', harvey.config).greetsFirst, true);
+assert.equal(targetBrief('off', harvey), '');
+const role = targetBrief('role', harvey);
+assert.ok(role.includes('"Hey! I am Harvey."') && role.includes('Let it finish') && !role.includes('SECRET'), 'role: opening line, no script');
+assert.ok(targetBrief('full', harvey).includes('SECRET'), 'full: includes the instructions');
+assert.ok(targetBrief('role', { name: 'x', platform: 'custom', config: {} }).includes('may wait for you'));
+console.log('target brief check ok');

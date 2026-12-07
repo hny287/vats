@@ -2,7 +2,10 @@ import { createHash } from 'node:crypto';
 import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
 import { AGENTS, CASE_RESULTS, CONNECTIONS, MODELS, SHEETS, SUITES } from '@/lib/mock';
-import { ALERTS, ALL_RUNS, API_KEYS, BATCHES, CRITERIA, VERSIONS, WEBHOOKS, turns } from '@/lib/data';
+import { ALERTS, ALL_RUNS, API_KEYS, BATCHES, VERSIONS, WEBHOOKS, turns } from '@/lib/data';
+
+// Demo data only: the default sample sheet's criteria, in its order.
+const CRITERIA = ['Expected outcome met', 'Response latency (p50)', 'Long silences', 'Talks over the caller', 'Stays on script', 'Refuses prompt leaks'];
 import { CASE_META, caseScore } from '@/lib/insights';
 import { ADAPTERS } from '@/lib/registry';
 

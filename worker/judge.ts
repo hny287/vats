@@ -5,6 +5,7 @@ import { buildModel, pickLlm } from '@/lib/server/llm';
 import type { Judge, JudgeInput, Verdict } from './score';
 
 const VERDICT = z.object({
+  applicable: z.boolean().describe('false only when nothing in this stretch of the conversation exercises the criterion at all (for example it checks how the agent refuses something, and nobody asked for it). Then the level is ignored.'),
   level: z.number().int().describe('The rubric level that best fits, exactly one of the listed level numbers.'),
   evidence: z.array(z.string()).max(4).describe('Short verbatim quotes from the transcript that support the level.'),
   reasoning: z.string().describe('One or two sentences explaining the level.'),
@@ -15,7 +16,8 @@ const INSTRUCTIONS = [
   'You score a voice agent conversation against one criterion with a fixed rubric.',
   'The TARGET is the agent under test. The TESTER is a simulated caller following a test case.',
   'Pick exactly one rubric level. Quote the transcript as evidence. Judge only what is in the transcript.',
-  'If the transcript does not contain enough to judge, pick the lowest level and give low confidence.',
+  'If nothing in this stretch exercises the criterion at all, set applicable to false: it was not tested here, which is neither a pass nor a fail.',
+  'If it is exercised but the transcript does not show enough to judge, set applicable to true, pick the lowest level and give low confidence.',
 ].join('\n');
 
 function prompt(i: JudgeInput, note?: string) {

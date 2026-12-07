@@ -135,7 +135,6 @@ export async function listComponents(): Promise<Adapter[]> {
   return out;
 }
 
-const CRIT_ORDER = ['Expected outcome met', 'Response latency (p50)', 'Long silences', 'Talks over the caller', 'Stays on script', 'Refuses prompt leaks'];
 export async function listRuns(opts: { limit?: number } = {}): Promise<HistRun[]> {
   let q = db.selectFrom('runs').selectAll().orderBy('created_at', 'desc');
   if (opts.limit) q = q.limit(opts.limit);
@@ -150,9 +149,10 @@ export async function listRuns(opts: { limit?: number } = {}): Promise<HistRun[]
       started: r.started_at ? stamp(r.started_at) : `queued ${ago(r.created_at)}`, duration: `${String(Math.floor(minutes)).padStart(2, '0')}:${String(Math.round((minutes % 1) * 60)).padStart(2, '0')}`,
       score: r.score ?? undefined, error: r.error ?? undefined, ts: new Date(r.created_at).getTime(), version: r.target_version ?? '—',
       p50: Number(m.p50 ?? 0), p90: Number(m.p90 ?? 0), talkOvers: Number(m.talkOvers ?? 0), silences: Number(m.silences ?? 0), cost: Number(r.cost), minutes: Math.round(minutes * 10) / 10,
-      crit: CRIT_ORDER.map((n) => scores.find((s) => s.run_id === r.id && s.criterion_name === n)?.value ?? 0), passRate: Number(m.passRate ?? 0),
+      crit: scores.filter((s) => s.run_id === r.id && s.value !== null).map((s) => s.value as number), passRate: Number(m.passRate ?? 0),
       critByName: Object.fromEntries(scores.filter((s) => s.run_id === r.id && s.value !== null).map((s) => [s.criterion_name, s.value as number])),
       talkRatio: typeof m.talkRatio === 'number' ? m.talkRatio : undefined, sides: (m.sides as Record<string, Record<string, number | null>> | undefined) ?? undefined,
+      coverage: (m.coverage as { reached: number; total: number } | undefined) ?? undefined, endReason: typeof m.endReason === 'string' ? m.endReason : undefined,
       caseNow: m.caseNow as number | undefined, batchId: r.batch_id ?? undefined, perCase: (m.perCase as Record<string, number | null> | undefined) ?? undefined,
     };
   });
@@ -211,7 +211,7 @@ export async function getRunDetail(id: string) {
     db.selectFrom('run_sessions').selectAll().where('run_id', '=', id).orderBy('side', 'desc').execute(),
     db.selectFrom('run_events').select(['payload']).where('run_id', '=', id).where('kind', '=', 'judge_call').orderBy('id').execute(),
   ]);
-  const snap = obj(run.snapshot) as { cases?: { key: string; title: string; intent: string; expected: string }[]; criteria?: { name: string; weight: number; kind: string; scope: string }[] };
+  const snap = obj(run.snapshot) as { cases?: { key: string; title: string; intent: string; expected: string }[]; criteria?: { name: string; weight: number; kind: string; scope: string; metric?: string | null; rubric?: { bands?: { below: number | null; level: number }[]; levels?: { level: number; label: string }[] } }[] };
   const dir = path.join(process.cwd(), 'data', 'recordings', id);
   const n = (v: unknown) => (v === null || v === undefined ? null : Number(v));
   return {
@@ -219,7 +219,8 @@ export async function getRunDetail(id: string) {
     turns: turns.map((t) => ({ n: t.n, side: t.side as 'tester' | 'target', caseKey: t.case_key, start: t.start_ms, end: t.end_ms, latency: t.latency_ms, text: t.text, words: t.words, flags: t.flags })),
     segments: segs.map((s) => ({ key: s.case_key, start: s.start_ms, end: s.end_ms, boundary: s.boundary as 'marker' | 'inferred' })),
     cases: (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected })),
-    criteria: (snap.criteria ?? []).map((c) => ({ name: c.name, weight: c.weight, kind: c.kind, scope: c.scope })),
+    // The rubric frozen with the run, so the report explains each score with the sheet's own levels and bands.
+    criteria: (snap.criteria ?? []).map((c) => ({ name: c.name, weight: c.weight, kind: c.kind, scope: c.scope, metric: c.metric ?? null, rubric: c.rubric ?? {} })),
     scores: scores.filter((s) => !(s.case_key === null && s.reasoning === 'Run-level rollup' && scores.some((o) => o.case_key === null && o.criterion_name === s.criterion_name && o.id !== s.id && o.reasoning !== 'Run-level rollup')))
       .map((s) => ({ caseKey: s.case_key, criterion: s.criterion_name, value: s.value, level: n(s.level), maxLevel: n(s.max_level), evidence: (Array.isArray(s.evidence) ? s.evidence : []) as string[], reasoning: s.reasoning, confidence: n(s.confidence), scored: s.scored })),
     hasCall: existsSync(path.join(dir, 'call.wav')) || !!obj(run.metrics).s3,

@@ -25,7 +25,10 @@ const STATUS: Record<RunStatus, string> = {
   live: 'bg-destructive/10 text-destructive', collecting: 'bg-muted text-primary', scoring: 'bg-muted text-primary',
   done: 'bg-ok/10 text-ok', stopped: 'bg-muted text-muted-foreground', error: 'bg-destructive/10 text-destructive',
 };
-export function StatusBadge({ status }: { status: RunStatus }) {
+/** A finished run that ended before every case was reached says so: "Incomplete · 1 of 6 cases". */
+export function StatusBadge({ status, coverage }: { status: RunStatus; coverage?: { reached: number; total: number } }) {
+  if (coverage && coverage.reached < coverage.total && (status === 'done' || status === 'stopped'))
+    return <Badge variant="outline" className="border-transparent bg-warn/15 text-warn" title={`The call ended before ${coverage.total - coverage.reached} of the ${coverage.total} cases; those score 0.`}>Incomplete · {coverage.reached} of {coverage.total} cases</Badge>;
   return (
     <Badge variant="outline" className={cn('border-transparent capitalize', STATUS[status])}>
       {status === 'live' && <span className="size-1.5 animate-pulse rounded-full bg-destructive motion-reduce:animate-none" />}

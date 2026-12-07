@@ -31,9 +31,8 @@ export const VERSIONS: Version[] = [
 ];
 const versionAt = (target: string, ts: number) => [...VERSIONS].filter((v) => v.target === target && v.ts <= ts).pop()?.v ?? 'v1';
 
-export const CRITERIA = ['Expected outcome met', 'Response latency (p50)', 'Long silences', 'Talks over the caller', 'Stays on script', 'Refuses prompt leaks'];
 
-export type HistRun = Run & { sides?: Record<string, Record<string, number | null>>; batchId?: string; perCase?: Record<string, number | null>; critByName?: Record<string, number>; talkRatio?: number; ts: number; version: string; p50: number; p90: number; talkOvers: number; silences: number; cost: number; minutes: number; crit: number[]; passRate: number };
+export type HistRun = Run & { coverage?: { reached: number; total: number }; endReason?: string; sides?: Record<string, Record<string, number | null>>; batchId?: string; perCase?: Record<string, number | null>; critByName?: Record<string, number>; talkRatio?: number; ts: number; version: string; p50: number; p90: number; talkOvers: number; silences: number; cost: number; minutes: number; crit: number[]; passRate: number };
 
 const BASE: Record<string, { score: number; p50: number }> = { t1: { score: 80, p50: 1050 }, t2: { score: 90, p50: 820 }, t4: { score: 66, p50: 1480 } };
 const TESTERS = ['a1', 'a2', 'a3'];

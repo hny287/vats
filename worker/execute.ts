@@ -2,6 +2,7 @@ import { mkdirSync } from 'node:fs';
 import path from 'node:path';
 import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
+import { targetFacts } from '@/lib/target-brief';
 import { unseal } from '@/lib/server/vault';
 import { markerToken, markersUrl } from '@/lib/server/markers';
 import { WavWriter, readWav, stereo, writeWav } from '@/lib/engine/audio';
@@ -28,18 +29,23 @@ async function setStatus(runId: string, status: string, extra: Record<string, un
 }
 const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Object.entries((sealed ?? {}) as Record<string, string>).map(([k, v]) => [k, unseal(v) ?? '']));
 
-function briefing(cases: CaseRow[]) {
+/** What the tester is told: its cases, then (per run, frozen when queued) what it should know about the target. */
+function briefing(cases: CaseRow[], aboutTarget?: string) {
   return [
     'Stay in persona. Work through these cases in order.',
     'Call start_case(case_id) before each case and end_case(case_id) after it.',
     'After the last case, say goodbye and end the session.', '',
     ...cases.map((c) => [`[${c.key}] ${c.title}`, `  intent: ${c.intent}`, `  expected outcome: ${c.expected}`, ...(c.details ? [`  details: ${c.details}`] : [])].join('\n')),
+    ...(aboutTarget ? ['', aboutTarget] : []),
   ].join('\n');
 }
 
+/** Whether a target opens the call with a greeting (then the tester must listen first). See lib/target-brief.ts. */
+export const greetsFirst = (platform: string, config: Record<string, unknown>) => targetFacts(platform, config).greetsFirst;
+
 export async function executeRun(runId: string, judge: Judge | null) {
   const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
-  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[] };
+  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string };
   const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
   const criteria = (snap.criteria ?? []) as CriterionRow[];
   const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
@@ -95,7 +101,7 @@ export async function executeRun(runId: string, judge: Judge | null) {
       const adapter = platformAdapter(a.platform);
       const open = () => logged({ connectionId: a.connection_id, platform: a.platform, op: `openSession:${side}`, runId }, () => adapter.openSession(creds(a.credentials), {
         runId, role: side, agent: { remoteId: a.remote_id, config: a.config as Record<string, unknown> },
-        ...(side === 'tester' ? { briefing: briefing(cases), markers: { url: markersUrl(), token: markerToken(runId) } } : {}),
+        ...(side === 'tester' ? { briefing: briefing(cases, snap.targetBrief), markers: { url: markersUrl(), token: markerToken(runId) }, waitForGreeting: greetsFirst(target.platform, target.config as Record<string, unknown>) } : {}),
       }));
       // Settings → Run defaults → "Retry a failed start": one more try after a short pause.
       const s = await open().catch(async (e) => {
@@ -176,7 +182,7 @@ type Line = { side: Side; text: string; at: number };
  * Everything after the call, from what the run stored: speech events and case markers (run_events), the recordings,
  * and each side's platform session (for its transcript). Used when a run ends and again by a rescore.
  */
-export async function scoreStored(runId: string, judge: Judge | null, o: { endAt: number; endReason: string; status: string; liveLines: Line[]; tracks: Partial<Record<Side, string>>; vadId: string }) {
+export async function scoreStored(runId: string, judge: Judge | null, o: { endAt: number; endReason: string; status: string; liveLines: Line[]; tracks: Partial<Record<Side, string>>; vadId: string; rescore?: boolean }) {
   const { endAt, endReason } = o;
   const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
   const snap = run.snapshot as { cases?: CaseRow[]; criteria?: CriterionRow[] };
@@ -196,7 +202,8 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
   const lines: Line[] = [...o.liveLines];
   const tracks = o.tracks, vadId = o.vadId, stopped = o.status === 'stopped';
 
-  await setStatus(runId, 'collecting');
+  // A rescore leaves the finished run as it is (status and end time); only its scores change.
+  if (!o.rescore) await setStatus(runId, 'collecting');
   let transcriptSource = 'platform', sttNote: string | null = null;
   if (sheetRow?.transcript === 'stt') {
     const got: typeof lines = [];
@@ -229,7 +236,7 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
   }
 
   // Turns, cases, measurements, scores.
-  await setStatus(runId, 'scoring');
+  if (!o.rescore) await setStatus(runId, 'scoring');
   const segs = segments(speech, endAt);
   const ts = buildTurns(segs);
   attachText(ts, lines);
@@ -245,7 +252,9 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
   const callMetrics = metrics(ts, segs, 0, endAt, silenceMs);
   const caseMetrics = Object.fromEntries(cs.map((c) => [c.key, metrics(ts, segs, c.start, c.end, silenceMs)]));
   const sides = { tester: sideReport('tester', readWav(path.join(dir, 'tester.wav')).samples, segs, ts), target: sideReport('target', readWav(path.join(dir, 'target.wav')).samples, segs, ts) };
-  const { rows, overall, perCase } = await scoreRun({ criteria, cases: cases.filter((c) => cs.some((s) => s.key === c.key)), caseMetrics, callMetrics, turns: ts, judge });
+  const reached = cases.filter((c) => cs.some((s) => s.key === c.key)), missed = cases.filter((c) => !reached.includes(c));
+  if (missed.length) log(runId, `${reached.length} of ${cases.length} cases reached; not reached: ${missed.map((c) => c.key).join(', ')}`);
+  const { rows, overall, perCase } = await scoreRun({ criteria, cases: reached, missed, caseMetrics, callMetrics, turns: ts, judge });
 
   await db.transaction().execute(async (tx) => {
     await tx.deleteFrom('turns').where('run_id', '=', runId).execute();
@@ -257,10 +266,11 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
     // Run-level rows per criterion, which the runs list and dashboards read.
     const runLevel = criteria.filter((c) => c.scope !== 'call').map((c) => { const vs = rows.filter((r) => r.criterion.id === c.id && r.scored).map((r) => r.value!); return { c, v: vs.length ? Math.round(c.rollup === 'worst' ? Math.min(...vs) : vs.reduce((a, b) => a + b, 0) / vs.length) : null }; });
     if (runLevel.length) await tx.insertInto('scores').values(runLevel.map((x) => ({ run_id: runId, case_key: null, criterion_id: null, criterion_name: x.c.name, value: x.v, level: null, max_level: null, evidence: json([]), reasoning: 'Run-level rollup', confidence: null, scored: x.v !== null }))).execute();
-    const outcome = rows.filter((r) => r.caseKey && r.criterion.name === 'Expected outcome met' && r.scored);
+    // Pass rate, from the sheet itself: case results of its Outcome-category criteria; a pass is the rubric's top level.
+    const outcome = rows.filter((r) => r.caseKey && r.criterion.category === 'Outcome' && r.scored);
     await tx.updateTable('runs').set({
-      status: o.status, score: ts.length ? overall : null, ended_at: now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
-      metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, passRate: outcome.length ? Math.round((outcome.filter((r) => r.value! >= 70).length / outcome.length) * 100) : null, endReason, perCase, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
+      status: o.status, score: ts.length ? overall : null, ended_at: o.rescore && run.ended_at ? new Date(run.ended_at).toISOString() : now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
+      metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, passRate: outcome.length ? Math.round((outcome.filter((r) => r.level !== null && r.level === r.maxLevel).length / outcome.length) * 100) : null, endReason, perCase, coverage: { reached: reached.length, total: cases.length, missed: missed.map((c) => c.key) }, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
     }).where('id', '=', runId).execute();
   });
   log(runId, `done: score ${overall ?? 'n/a'}, ${ts.length} turns, ${cs.length} case segments, p50 ${callMetrics.latency_p50} ms`);
@@ -280,6 +290,6 @@ export async function rescoreRun(rescoreId: string, judgeFor: (runId: string, no
   // The previous judgments are replaced: their traces and undecided review items go with them.
   await db.deleteFrom('run_events').where('run_id', '=', run.id).where('kind', '=', 'judge_call').execute();
   await db.deleteFrom('reviews').where('run_id', '=', run.id).where('decision', 'is', null).execute();
-  await scoreStored(run.id, await judgeFor(run.id, req.reason), { endAt, endReason: m.endReason ?? 'rescored', status: run.status, liveLines: [], tracks: m.tracks ?? {}, vadId: m.vad ?? 'silero' });
+  await scoreStored(run.id, await judgeFor(run.id, req.reason), { endAt, endReason: m.endReason ?? 'rescored', status: run.status, liveLines: [], tracks: m.tracks ?? {}, vadId: m.vad ?? 'silero', rescore: true });
   return (await db.selectFrom('runs').select('score').where('id', '=', run.id).executeTakeFirstOrThrow()).score;
 }
