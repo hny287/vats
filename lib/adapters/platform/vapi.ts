@@ -17,6 +17,9 @@ const MARKER_TOOLS = (url: string) => ['start_case', 'end_case'].map((name) => (
   type: 'function',
   function: { name, description: name === 'start_case' ? 'Call just before you begin a test case.' : 'Call right after you finish a test case.', parameters: { type: 'object', properties: { case_id: { type: 'string', description: 'The case id from your briefing, for example c1.' } }, required: ['case_id'] } },
   server: { url },
+  // Silent: without this Vapi speaks a filler ("This will just take a sec", "One moment") while the tool runs, which a
+  // real caller wouldn't say. An empty request-start message replaces it (docs.vapi.ai/tools/custom-tools).
+  messages: [{ type: 'request-start', content: '' }],
 }));
 
 /**

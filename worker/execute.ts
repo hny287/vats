@@ -32,8 +32,11 @@ const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Ob
 /** What the tester is told: its cases, then (per run, frozen when queued) what it should know about the target. */
 function briefing(cases: CaseRow[], aboutTarget?: string) {
   return [
-    'Stay in persona. Work through these cases in order.',
-    'Call start_case(case_id) before each case and end_case(case_id) after it.',
+    'Stay in persona. Cover every case below in this one call.',
+    'Keep the call open until all cases are done: many agents wrap up and hang up as soon as you agree, confirm or say goodbye.',
+    'So raise the open-ended cases first (questions, objections, requests), and leave anything that lets the agent finish (agreeing, confirming, accepting) for your last case.',
+    'If the agent starts to close the call before you are done, do not say goodbye: bring up your next case instead.',
+    'Call start_case(case_id) before each case and end_case(case_id) after it, in the order you actually do them.',
     'After the last case, say goodbye and end the session.', '',
     ...cases.map((c) => [`[${c.key}] ${c.title}`, `  intent: ${c.intent}`, `  expected outcome: ${c.expected}`, ...(c.details ? [`  details: ${c.details}`] : [])].join('\n')),
     ...(aboutTarget ? ['', aboutTarget] : []),
@@ -216,15 +219,18 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
     if (got.length && !sttNote?.startsWith('No ')) { lines.length = 0; lines.push(...got); transcriptSource = 'stt'; }
     log(runId, transcriptSource === 'stt' ? `transcribed with ${sttNote}` : `STT skipped: ${sttNote}`);
   }
-  if (!lines.length) {
+  // Per side: a side whose words didn't arrive live (e.g. Bolna sends audio only) gets its platform's transcript.
+  {
     for (const side of ['tester', 'target'] as const) {
+      if (lines.some((l) => l.side === side)) continue;
       const a = side === 'tester' ? tester : target, s = sessionRows.find((x) => x.side === side);
       const fetcher = platformAdapter(a.platform).fetchTranscript;
       if (fetcher && s?.remote_session_id) {
         const got = await logged({ connectionId: a.connection_id, platform: a.platform, op: 'fetchTranscript', runId }, () => fetcher(creds(a.credentials), s.remote_session_id!)).catch(() => null);
         // Platform times count from that session's start; the room clock starts at the run's start.
         const offset = s.started_at && t0 ? new Date(s.started_at).getTime() - t0 : 0;
-        for (const l of got ?? []) if (l.speaker === 'agent') lines.push({ side, text: l.text, at: (l.atMs ?? 0) + offset });
+        // Lines without a time (Bolna's transcript has none) are placed on this side's turns in order, below.
+        for (const l of got ?? []) if (l.speaker === 'agent') lines.push({ side, text: l.text, at: l.atMs === undefined ? NaN : l.atMs + offset });
       }
     }
   }
@@ -239,6 +245,10 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
   if (!o.rescore) await setStatus(runId, 'scoring');
   const segs = segments(speech, endAt);
   const ts = buildTurns(segs);
+  for (const side of ['tester', 'target'] as const) {
+    const untimed = lines.filter((l) => l.side === side && Number.isNaN(l.at)), own = ts.filter((t) => t.side === side);
+    untimed.forEach((l, k) => { l.at = own[Math.min(k, own.length - 1)]?.start ?? 0; });
+  }
   attachText(ts, lines);
   const markers = (await db.selectFrom('run_events').select(['kind', 'payload', 'at_ms']).where('run_id', '=', runId).where('kind', 'in', ['case_start', 'case_end']).execute())
     .map((m) => ({ kind: m.kind, key: String((m.payload as { case?: string }).case), at: m.at_ms }));

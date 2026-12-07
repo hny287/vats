@@ -74,10 +74,24 @@ export const bolna: PlatformAdapter = {
    *  5. { type: 'clear' } = the caller interrupted; the call ends when Bolna closes the socket.
    * Web calls use Bolna's default input/output whatever telephony the agent is set to (Plivo, Twilio, …).
    */
+  async fetchTranscript(c, id) {
+    const e = await findExecution(c, id);
+    if (!e?.transcript) return null;
+    // "assistant: …" / "user: …" lines, no timings (placed on the speaker's turns in order by the caller).
+    return String(e.transcript).split('\n').map((l) => l.match(/^(assistant|user):\s*(.*)$/i)).filter((m): m is RegExpMatchArray => !!m && !!m[2].trim())
+      .map((m) => ({ speaker: m[1].toLowerCase() === 'assistant' ? 'agent' as const : 'user' as const, text: m[2].trim() }));
+  },
+  async callCost(c, id) {
+    const e = await findExecution(c, id);
+    // total_cost is in cents; final only once the execution is completed.
+    return e && e.status === 'completed' && typeof e.total_cost === 'number' ? e.total_cost / 100 : null;
+  },
   async openSession(c, i) {
     const wsBase = (c.wsBase || 'wss://api.bolna.ai').replace(/\/$/, '');
     let playedUntil = 0, logged = false;
-    return wsSession({
+    // Bolna's web call returns no id; the execution is found afterwards by agent and start time (see findExecution).
+    const pending = `pending:${i.agent.remoteId}:${new Date().toISOString()}`;
+    return wsSession({ remoteSessionId: pending,
       url: `${wsBase}/web-call/v1/${encodeURIComponent(i.agent.remoteId)}?${new URLSearchParams({ auth_token: c.apiKey ?? '', user_agent: 'web-call', enforce_streaming: 'true' })}`,
       headers: auth(c), bye: null,
       hello: { type: 'init', meta_data: { context_data: { ...(i.briefing ? { briefing: i.briefing } : {}), run_id: i.runId } } },
@@ -112,4 +126,21 @@ export function decodeAudio(b: Buffer): { pcm: Int16Array; rate: number; wav: bo
     }
   }
   return { pcm: new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length - (b.length % 2)))), rate: 24000, wav: false };
+}
+
+type Execution = { id: string; created_at: string; status?: string; total_cost?: number; transcript?: string; telephony_data?: { provider?: string } };
+/**
+ * The Bolna execution behind a web call: "pending:<agent>:<start ISO>" is resolved to the agent's web-call execution
+ * that started closest to (and within 2 minutes of) that time. A real execution id is fetched directly.
+ */
+async function findExecution(c: Creds, id: string): Promise<Execution | null> {
+  if (!id.startsWith('pending:')) return http<Execution>('Bolna', `${BASE}/executions/${encodeURIComponent(id)}`, { headers: auth(c) }).catch(() => null);
+  const [, agent, startIso] = id.match(/^pending:([^:]+):(.+)$/) ?? [];
+  if (!agent || !startIso) return null;
+  const at = Date.parse(startIso);
+  const q = new URLSearchParams({ from: new Date(at - 120_000).toISOString(), to: new Date(at + 3_600_000).toISOString() });
+  const r = await http<{ data?: Execution[]; executions?: Execution[] } | Execution[]>('Bolna', `${BASE}/v2/agent/${encodeURIComponent(agent)}/executions?${q}`, { headers: auth(c) }).catch(() => null);
+  const list = (Array.isArray(r) ? r : r?.data ?? r?.executions ?? []).filter((e) => (e.telephony_data?.provider ?? 'web-call') === 'web-call');
+  const best = list.map((e) => ({ e, d: Math.abs(Date.parse(e.created_at) - at) })).filter((x) => x.d < 120_000).sort((a, b) => a.d - b.d)[0];
+  return best?.e ?? null;
 }
