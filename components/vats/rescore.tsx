@@ -1,5 +1,6 @@
 'use client';
 
+import { useData } from '@/components/vats/data-context';
 import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -37,6 +38,7 @@ export function RescoreButton({ runId, busy }: { runId: string; busy: boolean })
 }
 
 export function RescoreHistory({ items }: { items: Rescore[] }) {
+  const { when } = useData();
   const router = useRouter();
   const pending = items.some((r) => r.status === 'queued' || r.status === 'running');
   useEffect(() => { if (!pending) return; const t = setInterval(() => router.refresh(), 3000); return () => clearInterval(t); }, [pending, router]);
@@ -48,7 +50,7 @@ export function RescoreHistory({ items }: { items: Rescore[] }) {
         {items.map((r) => (
           <div key={r.id} className="grid gap-1 rounded-md border p-3 text-sm">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <span className="text-xs text-muted-foreground">{r.by} · {new Date(r.at).toLocaleString()}</span>
+              <span className="text-xs text-muted-foreground">{r.by} · {when(r.at)}</span>
               <span className="font-medium tabular-nums">{r.status === 'done' ? `${r.prev ?? '—'} → ${r.next ?? '—'}` : r.status === 'error' ? <span className="text-destructive">failed</span> : <span className="flex items-center gap-1 text-muted-foreground"><Loader2 className="size-3.5 animate-spin" /> {r.status}</span>}</span>
             </div>
             <p className="whitespace-pre-wrap">{r.reason}</p>

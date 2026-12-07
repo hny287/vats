@@ -1,5 +1,6 @@
 'use client';
 
+import { useData } from '@/components/vats/data-context';
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
@@ -8,7 +9,7 @@ import { Checkbox } from '@/components/ui/checkbox';
 import { RESOURCES, type Resource } from '@/lib/permissions';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import { Section } from '@/components/vats/settings-ui';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -35,7 +36,7 @@ function AddPerson({ onPassword, roles }: { onPassword: (pw: string) => void; ro
   const [open, setOpen] = useState(false), [email, setEmail] = useState(''), [name, setName] = useState(''), [role, setRole] = useState('member'), [busy, setBusy] = useState(false);
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild><Button className="justify-self-start"><UserPlus /> Add person</Button></DialogTrigger>
+      <DialogTrigger asChild><Button><UserPlus /> Add person</Button></DialogTrigger>
       <DialogContent className="sm:max-w-md">
         <DialogHeader><DialogTitle>Add a person</DialogTitle><DialogDescription>They sign in with their email and a temporary password you pass on.</DialogDescription></DialogHeader>
         <div className="grid gap-4">
@@ -75,7 +76,7 @@ function RoleDialog({ role }: { role?: TeamRole }) {
   const toggle = (r: string, a: string, on: boolean) => setPerms((p) => ({ ...p, [r]: on ? [...(p[r] ?? []), a] : (p[r] ?? []).filter((x) => x !== a) }));
   return (
     <Dialog open={open} onOpenChange={setOpen}>
-      <DialogTrigger asChild>{role ? <Button size="icon-sm" variant="ghost" aria-label={`Edit role ${role.name}`}><Pencil /></Button> : <Button variant="outline" className="justify-self-start"><Plus /> New role</Button>}</DialogTrigger>
+      <DialogTrigger asChild>{role ? <Button size="icon-sm" variant="ghost" aria-label={`Edit role ${role.name}`}><Pencil /></Button> : <Button variant="outline"><Plus /> New role</Button>}</DialogTrigger>
       <DialogContent className="sm:max-w-3xl">
         <DialogHeader><DialogTitle>{role ? `Edit ${role.name}` : 'New role'}</DialogTitle><DialogDescription>Changes apply to everyone with this role on their next page load.</DialogDescription></DialogHeader>
         <div className="grid max-h-[60vh] gap-4 overflow-y-auto pr-1">
@@ -111,35 +112,31 @@ function RolesCard({ roles, canManage }: { roles: TeamRole[]; canManage: boolean
   const router = useRouter();
   const count = (p: Record<string, string[]>) => Object.values(p).reduce((n, a) => n + a.length, 0);
   return (
-    <Card>
-      <CardHeader><CardTitle>Roles</CardTitle><CardDescription>What each role may do. Built-in roles are fixed; make your own for anything in between.</CardDescription></CardHeader>
-      <CardContent className="grid gap-2">
-        {roles.map((x) => (
-          <div key={x.id} className="grid gap-1 border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
-            <div className="grid gap-0.5 text-sm">
-              <span className="flex items-center gap-2 font-medium">{x.name}{x.builtIn && <Badge variant="secondary">built-in</Badge>}</span>
-              <span className="text-muted-foreground">{x.description || `${count(x.permissions)} permissions`} · {x.people} {x.people === 1 ? 'person' : 'people'}</span>
-            </div>
-            {canManage && !x.builtIn && <div className="flex gap-1"><RoleDialog role={x} />
-              <Button size="icon-sm" variant="ghost" aria-label={`Delete role ${x.name}`} onClick={async () => { if (!window.confirm(`Delete the role ${x.name}?`)) return; const res = await deleteRole(x.id); if (!res.ok) toast.error(res.error); else { toast.success('Role deleted'); router.refresh(); } }}><Trash2 /></Button></div>}
+    <Section title="Roles" description="What each role may do. Built-in roles are fixed; make your own for anything in between." footer={canManage ? <RoleDialog /> : undefined}>
+      {roles.map((x) => (
+        <div key={x.id} className="grid gap-1 px-6 py-4 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center">
+          <div className="grid gap-0.5 text-sm">
+            <span className="flex items-center gap-2 font-medium">{x.name}{x.builtIn && <Badge variant="secondary">built-in</Badge>}</span>
+            <span className="text-muted-foreground">{x.description || `${count(x.permissions)} permissions`} · {x.people} {x.people === 1 ? 'person' : 'people'}</span>
           </div>
-        ))}
-        {canManage && <RoleDialog />}
-      </CardContent>
-    </Card>
+          {canManage && !x.builtIn && <div className="flex gap-1"><RoleDialog role={x} />
+            <Button size="icon-sm" variant="ghost" aria-label={`Delete role ${x.name}`} onClick={async () => { if (!window.confirm(`Delete the role ${x.name}?`)) return; const res = await deleteRole(x.id); if (!res.ok) toast.error(res.error); else { toast.success('Role deleted'); router.refresh(); } }}><Trash2 /></Button></div>}
+        </div>
+      ))}
+    </Section>
   );
 }
 
 export function TeamSettings({ users, roles, me, isAdmin }: { users: TeamUser[]; roles: TeamRole[]; me: string; isAdmin: boolean }) {
+  const { when } = useData();
   const roleName = (id: string) => roles.find((x) => x.id === id)?.name ?? 'No role';
   const router = useRouter();
   const [pw, setPw] = useState<{ who: string; value: string } | null>(null);
   const act = async (p: Promise<{ ok: true; data?: unknown } | { ok: false; error: string }>, done: string) => { const r = await p; if (!r.ok) { toast.error(r.error); return null; } toast.success(done); router.refresh(); return r.data; };
   return (
-    <div className="grid gap-4">
-      <Card className="py-0">
-        <CardHeader className="pt-6"><CardTitle>People</CardTitle><CardDescription>{isAdmin ? 'Roles decide what each person can change. Disabling or resetting a password signs them out everywhere.' : 'Only admins can add people or change roles.'}</CardDescription></CardHeader>
-        <CardContent className="px-0">
+    <div className="grid gap-6">
+      <Section title="People" description={isAdmin ? 'Roles decide what each person can see and change. Disabling someone or resetting their password signs them out everywhere.' : 'Only people who can manage the team can add people or change roles.'}
+        footer={isAdmin ? <AddPerson roles={roles} onPassword={(value) => setPw({ who: 'New person', value })} /> : undefined}>
           <Table>
             <TableHeader><TableRow><TableHead className="pl-6">Person</TableHead><TableHead>Role</TableHead><TableHead>Last sign-in</TableHead>{isAdmin && <TableHead />}</TableRow></TableHeader>
             <TableBody>
@@ -151,7 +148,7 @@ export function TeamSettings({ users, roles, me, isAdmin }: { users: TeamUser[];
                       <Select value={u.role} onValueChange={(v) => void act(setUserRole(u.id, v), `${u.name} is now: ${roleName(v)}`)}><SelectTrigger className="w-40"><SelectValue /></SelectTrigger><SelectContent>{roles.map((x) => <SelectItem key={x.id} value={x.id}>{x.name}</SelectItem>)}</SelectContent></Select>
                     ) : <span className="flex items-center gap-2">{roleName(u.role)}{u.disabled && <Badge variant="secondary">disabled</Badge>}</span>}
                   </TableCell>
-                  <TableCell className="text-sm text-muted-foreground">{u.lastLogin ? new Date(u.lastLogin).toLocaleString() : 'never'}</TableCell>
+                  <TableCell className="text-sm text-muted-foreground">{u.lastLogin ? when(u.lastLogin) : 'never'}</TableCell>
                   {isAdmin && (
                     <TableCell className="pr-4 text-right whitespace-nowrap">
                       {u.id !== me && <>
@@ -165,10 +162,8 @@ export function TeamSettings({ users, roles, me, isAdmin }: { users: TeamUser[];
               ))}
             </TableBody>
           </Table>
-        </CardContent>
-      </Card>
-      {pw && <div className="grid gap-1"><span className="text-sm font-medium">{pw.who}</span><Secret value={pw.value} onDone={() => setPw(null)} /></div>}
-      {isAdmin && <AddPerson roles={roles} onPassword={(value) => setPw({ who: 'New person', value })} />}
+          {pw && <div className="grid gap-1 px-6 py-4"><span className="text-sm font-medium">{pw.who}</span><Secret value={pw.value} onDone={() => setPw(null)} /></div>}
+      </Section>
       <RolesCard roles={roles} canManage={isAdmin} />
     </div>
   );

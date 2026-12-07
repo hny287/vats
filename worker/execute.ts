@@ -93,10 +93,17 @@ export async function executeRun(runId: string, judge: Judge | null) {
     // Target first, so it is listening when the tester arrives.
     for (const [side, a] of [['target', target], ['tester', tester]] as const) {
       const adapter = platformAdapter(a.platform);
-      const s = await logged({ connectionId: a.connection_id, platform: a.platform, op: `openSession:${side}`, runId }, () => adapter.openSession(creds(a.credentials), {
+      const open = () => logged({ connectionId: a.connection_id, platform: a.platform, op: `openSession:${side}`, runId }, () => adapter.openSession(creds(a.credentials), {
         runId, role: side, agent: { remoteId: a.remote_id, config: a.config as Record<string, unknown> },
         ...(side === 'tester' ? { briefing: briefing(cases), markers: { url: markersUrl(), token: markerToken(runId) } } : {}),
       }));
+      // Settings → Run defaults → "Retry a failed start": one more try after a short pause.
+      const s = await open().catch(async (e) => {
+        if (defaults.retrySessionStart === false) throw e;
+        log(runId, `${side} session failed to start (${(e as Error).message}); retrying once in 3 s`);
+        await new Promise((r) => setTimeout(r, 3000));
+        return open();
+      });
       // Each platform also transcribes what its agent heard (the other side): keep only the agent's own words.
       s.onTranscript((l) => {
         if (l.speaker !== 'agent') return;

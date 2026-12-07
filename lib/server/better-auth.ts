@@ -6,6 +6,8 @@ import { apiKey } from '@better-auth/api-key';
 import { db } from '@/lib/server/db';
 import { hashPassword, verifyPassword } from '@/lib/password';
 import { sendResetEmail } from '@/lib/server/auth-mail';
+import { audit } from '@/lib/server/audit';
+import { deviceName } from '@/lib/device';
 
 /**
  * Authentication: Better Auth on our own Postgres (Kysely). It owns sign-in, sessions, two-factor, Google/Microsoft
@@ -38,7 +40,8 @@ export const auth = betterAuth({
       lastLoginAt: { type: 'date', required: false, input: false, fieldName: 'last_login_at' },
     },
   },
-  session: { expiresIn: 7 * 86400, updateAge: 86400 },
+  // The real limit is Settings → Security → session length (checked in currentUser); this is only the ceiling.
+  session: { expiresIn: 30 * 86400, updateAge: 86400 },
   emailAndPassword: {
     enabled: true,
     disableSignUp: true, // people are added by an admin (Settings → Team) or `pnpm user:add`
@@ -59,8 +62,9 @@ export const auth = betterAuth({
       create: {
         // Disabled people never get a session, whatever way they sign in.
         before: async (s) => {
-          const u = await db.selectFrom('users').select('disabled').where('id', '=', s.userId).executeTakeFirst();
+          const u = await db.selectFrom('users').select(['disabled', 'email']).where('id', '=', s.userId).executeTakeFirst();
           if (!u || u.disabled) throw new APIError('FORBIDDEN', { message: 'This account is disabled. Ask an admin.' });
+          await audit({ id: s.userId, name: u.email }, 'auth.sign_in', `Signed in (${deviceName(s.userAgent ?? null)})`);
           await db.updateTable('users').set({ last_login_at: new Date().toISOString() }).where('id', '=', s.userId).execute();
           return { data: s };
         },

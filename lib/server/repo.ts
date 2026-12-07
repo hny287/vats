@@ -1,3 +1,4 @@
+import { displayTz } from '@/lib/server/settings';
 import 'server-only';
 import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
@@ -5,7 +6,6 @@ import type { Agent, Case, Connection, Criterion, ModelConfig, PlatformId, Sheet
 import type { HistRun } from '@/lib/data';
 import type { Adapter, KindId } from '@/lib/registry';
 
-const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 export function ago(d: Date | string | null | undefined): string {
   if (!d) return 'never';
   const t = new Date(d).getTime(), s = Math.max(0, (Date.now() - t) / 1000);
@@ -14,10 +14,10 @@ export function ago(d: Date | string | null | undefined): string {
   if (s < 86400) return `${Math.floor(s / 3600)} h ago`;
   if (s < 172800) return 'yesterday';
   if (s < 604800) return `${Math.floor(s / 86400)} days ago`;
-  const x = new Date(t);
-  return `${MONTHS[x.getUTCMonth()]} ${x.getUTCDate()}`;
+  return new Date(t).toLocaleDateString('en-US', { timeZone: displayTz(), month: 'short', day: 'numeric' });
 }
-const stamp = (d: Date | string) => { const x = new Date(d); return `${MONTHS[x.getUTCMonth()]} ${x.getUTCDate()}, ${String(x.getUTCHours()).padStart(2, '0')}:${String(x.getUTCMinutes()).padStart(2, '0')}`; };
+// In the workspace time zone (Settings → General).
+const stamp = (d: Date | string) => new Date(d).toLocaleString('en-US', { timeZone: displayTz(), month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const obj = (v: unknown) => (v && typeof v === 'object' ? (v as Record<string, unknown>) : {});
 
 export async function listConnections(): Promise<Connection[]> {

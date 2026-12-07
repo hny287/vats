@@ -24,7 +24,7 @@ const hhmm = (m: number) => `${String(Math.floor(m / 60) % 24).padStart(2, '0')}
 
 function ScheduleDialog({ s }: { s?: Schedule }) {
   const router = useRouter();
-  const { agents, suites, sheets } = useData();
+  const { agents, suites, sheets, timeZone } = useData();
   const testers = agents.filter((a) => a.role === 'tester'), targets = agents.filter((a) => a.role === 'target');
   const [open, setOpen] = useState(false), [busy, setBusy] = useState(false);
   const [name, setName] = useState(s?.name ?? ''), [tester, setTester] = useState(s?.tester ?? testers[0]?.id ?? ''), [picked, setPicked] = useState<string[]>(s?.targets ?? []);
@@ -36,7 +36,7 @@ function ScheduleDialog({ s }: { s?: Schedule }) {
     <Dialog open={open} onOpenChange={setOpen}>
       <DialogTrigger asChild>{s ? <Button size="icon-sm" variant="ghost" aria-label={`Edit schedule ${s.name}`}><Pencil /></Button> : <Button variant="outline"><CalendarClock /> New schedule</Button>}</DialogTrigger>
       <DialogContent className="sm:max-w-2xl">
-        <DialogHeader><DialogTitle>{s ? 'Edit schedule' : 'New schedule'}</DialogTitle><DialogDescription>Starts a batch on its own at the times you pick. Times are UTC. Results, regressions and notifications work as for any batch.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{s ? 'Edit schedule' : 'New schedule'}</DialogTitle><DialogDescription>Starts a batch on its own at the times you pick. Times are in the workspace time zone ({timeZone}, set in Settings → General). Results, regressions and notifications work as for any batch.</DialogDescription></DialogHeader>
         <div className="grid gap-4">
           <div className="grid gap-2"><Label htmlFor="sn">Name</Label><Input id="sn" value={name} onChange={(e) => setName(e.target.value)} placeholder="Nightly regression: refunds" /></div>
           <div className="grid gap-3 sm:grid-cols-3">
@@ -51,7 +51,7 @@ function ScheduleDialog({ s }: { s?: Schedule }) {
             <div className="grid gap-2"><Label>Runs</Label><Select value={every} onValueChange={(v) => setEvery(v as Every)}><SelectTrigger className="w-full"><SelectValue /></SelectTrigger><SelectContent><SelectItem value="hourly">Every hour</SelectItem><SelectItem value="daily">Every day</SelectItem><SelectItem value="weekly">On chosen days</SelectItem></SelectContent></Select></div>
             {every === 'hourly'
               ? <div className="grid gap-2"><Label htmlFor="sm">At minute</Label><Input id="sm" type="number" min={0} max={59} value={minute} onChange={(e) => setMinute(e.target.value)} /></div>
-              : <div className="grid gap-2"><Label htmlFor="st">At (UTC)</Label><Input id="st" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></div>}
+              : <div className="grid gap-2"><Label htmlFor="st">At</Label><Input id="st" type="time" value={time} onChange={(e) => setTime(e.target.value)} /></div>}
             <div className="grid grid-cols-2 gap-2">
               <div className="grid gap-2"><Label htmlFor="sr">Repeat</Label><Input id="sr" type="number" min={1} max={5} value={repeat} onChange={(e) => setRepeat(e.target.value)} /></div>
               <div className="grid gap-2"><Label htmlFor="sc">At once</Label><Input id="sc" type="number" min={1} max={8} value={concurrency} onChange={(e) => setConcurrency(e.target.value)} /></div>
@@ -60,7 +60,7 @@ function ScheduleDialog({ s }: { s?: Schedule }) {
           {every === 'weekly' && (
             <div className="flex flex-wrap gap-2">{DAYS.map((d, i) => <button key={d} type="button" onClick={() => setDays((x) => (x.includes(i) ? x.filter((y) => y !== i) : [...x, i]))} className={cn('border px-3 py-1.5 text-sm', days.includes(i) ? 'border-foreground bg-foreground text-background' : 'hover:bg-muted')}>{d}</button>)}</div>
           )}
-          <p className="text-sm text-muted-foreground">{describeSchedule(every, atMinute, days)}. Each time: {picked.length * (Number(repeat) || 1)} run{picked.length * (Number(repeat) || 1) === 1 ? '' : 's'}.</p>
+          <p className="text-sm text-muted-foreground">{describeSchedule(every, atMinute, days, timeZone)}. Each time: {picked.length * (Number(repeat) || 1)} run{picked.length * (Number(repeat) || 1) === 1 ? '' : 's'}.</p>
         </div>
         <DialogFooter><Button disabled={busy || !name.trim() || !picked.length} onClick={async () => {
           setBusy(true);
@@ -76,7 +76,7 @@ function ScheduleDialog({ s }: { s?: Schedule }) {
 
 export function SchedulesPanel({ schedules }: { schedules: Schedule[] }) {
   const router = useRouter();
-  const { agent, suite } = useData();
+  const { agent, suite, when, timeZone } = useData();
   const act = async (p: Promise<{ ok: true; data?: unknown } | { ok: false; error: string }>, msg: string) => { const r = await p; if (!r.ok) toast.error(r.error); else { toast.success(msg); router.refresh(); } return r; };
   return (
     <Card>
@@ -90,10 +90,10 @@ export function SchedulesPanel({ schedules }: { schedules: Schedule[] }) {
           <div key={s.id} className={cn('grid gap-2 border p-3 sm:grid-cols-[minmax(0,1fr)_auto] sm:items-center', !s.enabled && 'opacity-60')}>
             <div className="grid gap-0.5 text-sm">
               <span className="font-medium">{s.name}</span>
-              <span className="text-muted-foreground">{describeSchedule(s.every, s.atMinute, s.days)} · {agent(s.tester).name} → {s.targets.map((t) => agent(t).name).join(', ')} · {suite(s.suite).name}</span>
+              <span className="text-muted-foreground">{describeSchedule(s.every, s.atMinute, s.days, timeZone)} · {agent(s.tester).name} → {s.targets.map((t) => agent(t).name).join(', ')} · {suite(s.suite).name}</span>
               <span className="text-xs text-muted-foreground">
-                {s.enabled && s.nextRun ? `Next: ${new Date(s.nextRun).toLocaleString()}` : 'Paused'}
-                {s.lastBatch ? <> · last: <Link href={`/batches/${s.lastBatch}`} className="underline">{s.lastRun ? new Date(s.lastRun).toLocaleString() : 'batch'}</Link></> : ''}
+                {s.enabled && s.nextRun ? `Next: ${when(s.nextRun)}` : 'Paused'}
+                {s.lastBatch ? <> · last: <Link href={`/batches/${s.lastBatch}`} className="underline">{s.lastRun ? when(s.lastRun) : 'batch'}</Link></> : ''}
               </span>
             </div>
             <div className="flex items-center gap-1">

@@ -100,6 +100,12 @@ await db.updateTable('runs').set({ status: 'error', error: 'The worker restarted
 // Rescores interrupted by a restart are queued again (they only read stored data, so they can simply rerun).
 await db.updateTable('run_rescores').set({ status: 'queued' }).where('status', '=', 'running').execute();
 console.log('vats worker ready');
+// Heartbeat for Settings → System: proves the worker is alive and says what it is doing.
+const startedAt = new Date().toISOString();
+const beat = () => db.insertInto('settings').values({ key: 'worker_status', value: JSON.stringify({ at: new Date().toISOString(), startedAt, pid: process.pid, active: active.size, node: process.version }) })
+  .onConflict((oc) => oc.column('key').doUpdateSet({ value: JSON.stringify({ at: new Date().toISOString(), startedAt, pid: process.pid, active: active.size, node: process.version }), updated_at: new Date().toISOString() }))
+  .execute().catch((e) => console.error('heartbeat failed', e));
+void beat(); setInterval(beat, 10_000);
 setInterval(() => { void tick().catch((e) => console.error('tick failed', e)); void rescores().catch((e) => console.error('rescore tick failed', e)); }, 1500);
 // Scheduled runs: checked every 30 s.
 setInterval(() => { void fireDueSchedules().catch((e) => console.error('schedules failed', e)); }, 30_000);

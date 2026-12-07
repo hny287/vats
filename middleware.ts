@@ -7,7 +7,11 @@ export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next();
   // Optimistic: a Better Auth session cookie is present. Pages and actions check the session for real (lib/server/auth.ts).
-  if (getSessionCookie(req, { cookiePrefix: 'vats' })) return NextResponse.next();
+  if (getSessionCookie(req, { cookiePrefix: 'vats' })) {
+    // The path, for server layouts that need it (two-factor enrolment redirect).
+    const headers = new Headers(req.headers); headers.set('x-vats-path', pathname);
+    return NextResponse.next({ request: { headers } });
+  }
   // signed out at '/': the (app) layout shows the homepage. Not a rewrite: behind nginx (X-Forwarded-Proto https) Next proxies rewrites to itself over TLS and 500s.
   if (pathname === '/') { const headers = new Headers(req.headers); headers.set('x-vats-home', '1'); return NextResponse.next({ request: { headers } }); }
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });

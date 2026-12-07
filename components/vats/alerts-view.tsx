@@ -134,7 +134,7 @@ export function AlertsView({ initial, rules, criteria, channels }: { initial: Al
         <Card className="content-start">
           <CardHeader>
             <CardTitle className="flex items-center gap-2"><BellRing className="size-4" /> Rules</CardTitle>
-            <CardDescription>Checked after every run. New regressions go to {channels.length ? channels.join(', ') : 'no channel yet'} (<Link href="/settings" className="underline">Settings → Notifications</Link>).</CardDescription>
+            <CardDescription>Checked after every run. New regressions go to {channels.length ? channels.join(', ') : 'no channel yet'} (<Link href="/settings/notifications" className="underline">Settings → Notifications</Link>).</CardDescription>
           </CardHeader>
           <CardContent className="grid gap-3">
             {rules.length === 0 && <p className="text-sm text-muted-foreground">No rules. Add one to start catching regressions.</p>}

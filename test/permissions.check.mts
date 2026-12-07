@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { API_KEY_PERMISSIONS, BUILT_IN_ROLES, allows, clean } from '../lib/permissions.ts';
+import { API_KEY_PERMISSIONS, BUILT_IN_ROLES, allows, clean } from '../lib/permissions';
 
 const { admin, member, viewer } = BUILT_IN_ROLES;
 assert.ok(allows(admin.permissions, 'team', 'manage'));
@@ -10,4 +10,5 @@ assert.deepEqual(clean({ run: ['read', 'read', 'fly'], nope: ['read'], suite: 'r
 // API keys can't be given more than the public API offers
 assert.deepEqual(clean({ team: ['manage'], run: ['create', 'delete'] }, API_KEY_PERMISSIONS), { run: ['create'] });
 assert.ok(!allows(null, 'run', 'read'));
+assert.ok(allows(admin.permissions, 'audit', 'read') && !allows(member.permissions, 'audit', 'read') && !allows(viewer.permissions, 'audit', 'read'));
 console.log('permissions ok');

@@ -8,6 +8,8 @@ export type AppData = { agents: Agent[]; connections: Connection[]; suites: Suit
   versions: { target: string; v: string; ts: number; note: string; diff: string[] }[];
   notifications: { id: string; title: string; detail: string; href: string; at: number }[];
   coverage: Record<string, { markers: number; segments: number; inferred: number }>;
+  /** Workspace time zone (Settings → General); every date on screen is shown in it. */
+  timeZone: string;
 };
 const Ctx = createContext<AppData | null>(null);
 
@@ -24,6 +26,7 @@ export function useData() {
   if (!d) throw new Error('useData must be used inside DataProvider.');
   return useMemo(() => ({
     ...d,
+    when: (at: string | number | Date) => new Date(at).toLocaleString('en-US', { timeZone: d.timeZone, dateStyle: 'medium', timeStyle: 'short' }),
     agent: (id: string) => d.agents.find((a) => a.id === id) ?? missingAgent(id),
     suite: (id: string) => d.suites.find((s) => s.id === id) ?? missingSuite(id),
     sheet: (id: string) => d.sheets.find((s) => s.id === id) ?? missingSheet(id),

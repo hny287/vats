@@ -20,6 +20,7 @@ export const RESOURCES = {
   notification: { label: 'Notifications', actions: { manage: 'Webhooks, Slack and email' } },
   apiKey: { label: 'API keys', actions: { manage: 'Create and revoke API keys' } },
   team: { label: 'Team', actions: { read: 'See people and roles', manage: 'Add people, set roles, reset passwords, remove people' } },
+  audit: { label: 'Audit log', actions: { read: 'See who changed what' } },
 } as const;
 
 export type Resource = keyof typeof RESOURCES;
@@ -28,7 +29,8 @@ export type Action<R extends Resource> = keyof (typeof RESOURCES)[R]['actions'] 
 export type Permissions = { [R in Resource]?: Action<R>[] };
 
 const all = <R extends Resource>(r: R) => Object.keys(RESOURCES[r].actions) as Action<R>[];
-const reads = Object.fromEntries((Object.keys(RESOURCES) as Resource[]).filter((r) => 'read' in RESOURCES[r].actions).map((r) => [r, ['read']])) as Permissions;
+// Every read, except the audit log (emails and addresses): admins and roles that tick it.
+const reads = Object.fromEntries((Object.keys(RESOURCES) as Resource[]).filter((r) => r !== 'audit' && 'read' in RESOURCES[r].actions).map((r) => [r, ['read']])) as Permissions;
 
 /** Built-in roles. They can't be edited or deleted; admins add their own next to them. */
 export const BUILT_IN_ROLES: Record<'admin' | 'member' | 'viewer', { label: string; description: string; permissions: Permissions }> = {

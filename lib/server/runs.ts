@@ -1,11 +1,37 @@
 import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
+import { setting, workspaceTz } from '@/lib/server/settings';
 
 const json = (v: unknown) => JSON.stringify(v);
 const now = () => new Date().toISOString();
 
 /** Queue a run with its inputs frozen (cases, criteria). Shared by the UI and the public API; callers check who is asking. */
+/** Start of this calendar month in the workspace time zone, as an instant. */
+export async function monthStart(now = new Date()) {
+  const { tzOffset } = await import('@/lib/schedule');
+  const tz = await workspaceTz();
+  const wall = new Date(now.getTime() + tzOffset(tz, now));
+  const first = new Date(Date.UTC(wall.getUTCFullYear(), wall.getUTCMonth(), 1));
+  return new Date(first.getTime() - tzOffset(tz, first));
+}
+
+/** What runs started this month have cost so far (USD, the known part). */
+export async function monthSpend() {
+  const r = await db.selectFrom('runs').select((e) => e.fn.sum<string>('cost').as('usd')).where('created_at', '>=', await monthStart()).executeTakeFirst();
+  return Number(r?.usd ?? 0);
+}
+
+/** Settings → Cost → monthly cap: refuse new runs once this month's spend has reached it. */
+async function checkCap() {
+  const { monthlyCapUsd } = await setting('cost');
+  if (monthlyCapUsd > 0) {
+    const spent = await monthSpend();
+    if (spent >= monthlyCapUsd) throw new Error(`This month's spend ($${spent.toFixed(2)}) has reached the $${monthlyCapUsd} cap set in Settings → Cost. New runs start again next month or when the cap is raised.`);
+  }
+}
+
 export async function queueRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string }): Promise<string> {
+  if (!input.batchId) await checkCap(); // a batch checks once, before any of its runs
   const [t, g, s, h] = await Promise.all([
     db.selectFrom('agents').select(['id', 'role', 'reachable']).where('id', '=', String(input.tester ?? '')).executeTakeFirst(),
     db.selectFrom('agents').select(['id', 'role', 'reachable', 'version']).where('id', '=', String(input.target ?? '')).executeTakeFirst(),
@@ -26,6 +52,7 @@ export async function queueRun(input: { tester: string; target: string; suite: s
 export async function queueBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number }) {
   const targets = (Array.isArray(input.targets) ? input.targets : []).map(String).filter(Boolean).slice(0, 20);
   if (!targets.length) throw new Error('Pick at least one target.');
+  await checkCap();
   const name = String(input.name ?? '').trim().slice(0, 200);
   if (!name) throw new Error('Give the batch a name.');
   const repeat = Math.min(5, Math.max(1, Math.round(Number(input.repeat) || 1))), concurrency = Math.min(8, Math.max(1, Math.round(Number(input.concurrency) || 1)));

@@ -12,7 +12,9 @@ import { markersUrl } from '@/lib/server/markers';
 import { queueBatch, queueRun } from '@/lib/server/runs';
 import { logged } from '@/lib/server/api-log';
 import { requirePermission, requireUser } from '@/lib/server/auth';
+import { audit } from '@/lib/server/audit';
 import type { Resource } from '@/lib/permissions';
+import { cleanSetting, workspaceTz, type SettingKey } from '@/lib/server/settings';
 import { PLATFORMS, type Case, type Criterion, type PlatformId } from '@/lib/mock';
 
 type Result<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
@@ -23,12 +25,21 @@ const str = (v: unknown, name: string, max = 4000) => {
 };
 const opt = (v: unknown, max = 4000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const oneOf = <T extends string>(v: unknown, xs: readonly T[], name: string) => { if (!xs.includes(v as T)) throw new Error(`${name} is not valid.`); return v as T; };
+/** Audit-log text for an action (Settings → Audit log): a string, or worked out from the database. */
+type Label = string | (() => Promise<string>);
+const nameOf = async (table: 'platform_connections' | 'agents' | 'suites' | 'scoring_sheets' | 'batches' | 'roles' | 'schedules' | 'apikey', id: string) =>
+  String((await db.selectFrom(table as 'agents').select('name').where('id', '=', id).executeTakeFirst())?.name ?? id);
+const emailOf = async (id: string) => (await db.selectFrom('users').select('email').where('id', '=', id).executeTakeFirst())?.email ?? id;
+
 /** Every action: checks the one permission it needs (lib/permissions.ts), runs, refreshes the pages it changed. */
-async function guard<T>(resource: Resource, action: string, fn: () => Promise<T>, paths: string[] = []): Promise<Result<T>> {
+async function guard<T>(resource: Resource, action: string, fn: () => Promise<T>, paths: string[] = [], label?: Label): Promise<Result<T>> {
   try {
-    await requirePermission(resource, action);
+    const me = await requirePermission(resource, action);
+    // Worked out before the change, so a deleted item's name is still known; written only if the change succeeds.
+    const what = typeof label === 'function' ? await label().catch(() => null) : label;
     const data = await fn();
     for (const p of paths) revalidatePath(p, 'layout');
+    if (what) await audit({ id: me.id, name: me.email }, `${resource}.${action}`, what);
     return { ok: true, data };
   } catch (e) {
     return { ok: false, error: (e as Error).message };
@@ -48,7 +59,7 @@ export async function addConnection(input: { platform: string; name: string; cre
     if (missing.length) throw new Error(`Missing: ${missing.join(', ')}.`);
     const r = await db.insertInto('platform_connections').values({ platform, name: opt(input.name, 120) || `${meta.label} connection`, credentials: json(sealAll(creds)) }).returning('id').executeTakeFirstOrThrow();
     return r.id;
-  }, ['/platforms']);
+  }, ['/platforms'], `Added ${input.platform} connection “${input.name}”`);
 }
 const openCreds = (c: unknown): Record<string, string> => Object.fromEntries(Object.entries((c ?? {}) as Record<string, string>).map(([k, v]) => [k, unseal(v) ?? '']));
 async function connection(id: string) {
@@ -101,7 +112,7 @@ export async function importTargets(id: string, remoteIds: string[], as: 'target
       n++;
     }
     return n;
-  }, ['/agents', '/run']);
+  }, ['/agents', '/run'], `Imported ${remoteIds.length} agent${remoteIds.length === 1 ? '' : 's'} as ${as}`);
 }
 export async function refetchAgent(agentId: string) {
   return guard('agent', 'update', async () => {
@@ -122,7 +133,7 @@ export async function refetchAgent(agentId: string) {
 }
 
 export async function deleteConnection(id: string) {
-  return guard('connection', 'manage', async () => { await db.deleteFrom('platform_connections').where('id', '=', str(id, 'Connection')).execute(); }, ['/platforms', '/agents']);
+  return guard('connection', 'manage', async () => { await db.deleteFrom('platform_connections').where('id', '=', str(id, 'Connection')).execute(); }, ['/platforms', '/agents'], async () => `Deleted connection “${await nameOf('platform_connections', id)}”`);
 }
 
 /* Agents */
@@ -149,7 +160,7 @@ export async function saveTester(input: { id?: string; connectionId: string; nam
     const remote = adapter.createTester && Object.values(creds).some(Boolean) ? await logged({ connectionId: conn.id, platform: conn.platform, op: 'createTester' }, () => adapter.createTester!(creds, spec)) : null;
     const r = await db.insertInto('agents').values({ role: 'tester', platform: conn.platform, connection_id: conn.id, remote_id: remote?.remoteId ?? `pending-${randomBytes(4).toString('hex')}`, name, config, reachable: !!remote, fetched_at: remote ? now() : null }).returning('id').executeTakeFirstOrThrow();
     return r.id;
-  }, ['/agents', '/run']);
+  }, ['/agents', '/run'], `${input.id ? 'Edited' : 'Created'} tester “${input.name}”`);
 }
 export async function addCustomTarget(input: { name: string; url: string; token?: string }) {
   return guard('agent', 'create', async () => {
@@ -157,7 +168,7 @@ export async function addCustomTarget(input: { name: string; url: string; token?
     if (!/^wss?:\/\//.test(url)) throw new Error('The URL must start with ws:// or wss://.');
     const r = await db.insertInto('agents').values({ role: 'target', platform: 'custom', connection_id: null, remote_id: url, name: str(input.name, 'Name', 120), config: json(input.token ? { token: sealAll({ t: input.token }).t } : {}), reachable: true, fetched_at: now() }).returning('id').executeTakeFirstOrThrow();
     return r.id;
-  }, ['/agents', '/run']);
+  }, ['/agents', '/run'], `Added custom target “${input.name}”`);
 }
 
 /* Suites */
@@ -176,7 +187,7 @@ export async function saveSuite(input: { id?: string; name: string; description?
       await tx.insertInto('cases').values(cases.map((c) => ({ ...c, suite_id: id! }))).execute();
       return id;
     });
-  }, ['/suites', '/run']);
+  }, ['/suites', '/run'], `${input.id ? 'Edited' : 'Created'} suite “${input.name}”`);
 }
 
 /* Sheets */
@@ -213,7 +224,7 @@ export async function saveSheet(input: { id?: string; name: string; transcript: 
       await tx.insertInto('criteria').values(rows.map((r) => ({ ...r, sheet_id: id! }))).execute();
       return id;
     });
-  }, ['/sheets', '/run']);
+  }, ['/sheets', '/run'], `${input.id ? 'Edited' : 'Created'} sheet “${input.name}”`);
 }
 
 /* Scorer models */
@@ -223,7 +234,7 @@ export async function addModel(input: { kind: 'llm' | 'stt'; provider: string; m
     const provider = str(input.provider, 'Provider', 120), model = str(input.model, 'Model', 200);
     const r = await db.insertInto('model_configs').values({ kind, provider, model, name: opt(input.name, 120) || `${provider} ${model}`, location: oneOf(input.location, ['cloud', 'local'] as const, 'Location'), priority: Math.round(Number(input.priority) || 0), credentials: json(sealAll(input.credentials ?? {})) }).returning('id').executeTakeFirstOrThrow();
     return r.id;
-  }, ['/providers', '/sheets']);
+  }, ['/providers', '/sheets'], `Added ${input.kind} model ${input.provider}/${input.model}`);
 }
 /** Really calls the model: a tiny prompt for an LLM, a short test clip for STT. Saves ok/error as its status. */
 export async function testModel(id: string) {
@@ -253,7 +264,7 @@ export async function testModel(id: string) {
   }, ['/providers', '/']);
 }
 export async function setModelEnabled(id: string, enabled: boolean) {
-  return guard('model', 'manage', async () => { await db.updateTable('model_configs').set({ enabled: !!enabled, updated_at: now() }).where('id', '=', str(id, 'Model')).execute(); }, ['/providers']);
+  return guard('model', 'manage', async () => { await db.updateTable('model_configs').set({ enabled: !!enabled, updated_at: now() }).where('id', '=', str(id, 'Model')).execute(); }, ['/providers'], `${enabled ? 'Enabled' : 'Disabled'} model ${id}`);
 }
 
 /* Components */
@@ -274,7 +285,7 @@ export async function setComponentDefault(id: string) {
       await tx.updateTable('components').set({ is_default: false }).where('kind', '=', c.kind).execute();
       await tx.updateTable('components').set({ is_default: true, status: 'active', updated_at: now() }).where('id', '=', id).execute();
     });
-  }, ['/components', '/run']);
+  }, ['/components', '/run'], `Made ${id} the default`);
 }
 /* Alerts, reviews, settings */
 export async function setAlertState(id: string, state: 'open' | 'acknowledged' | 'resolved') {
@@ -295,7 +306,7 @@ export async function decideReview(id: string, decision: 'confirmed' | 'overridd
       return pending ? 'Override saved. A rescore of this run is already in progress.' : 'Override saved. The run is being rescored with your note.';
     }
     return 'Confirmed.';
-  }, ['/insights', '/providers']);
+  }, ['/insights', '/providers'], `${decision === 'confirmed' ? 'Confirmed' : 'Overrode'} a judgment${note ? `: ${note}` : ''}`);
 }
 
 /* Alert rules */
@@ -320,20 +331,28 @@ export async function saveAlertRule(input: RuleInput) {
     const vals = { name: opt(input.name, 200) || `${name}${target ? ` (${target.name})` : ''}`, condition: json(cond), severity: oneOf(input.severity, ['high', 'medium', 'low'] as const, 'Severity'), target_id: target?.id ?? null };
     if (input.id) await db.updateTable('alert_rules').set(vals).where('id', '=', input.id).execute();
     else await db.insertInto('alert_rules').values({ ...vals, enabled: true, notify: [] }).execute();
-  }, ['/alerts']);
+  }, ['/alerts'], `${input.id ? 'Edited' : 'Created'} regression rule “${input.name}”`);
 }
 export async function setAlertRuleEnabled(id: string, enabled: boolean) {
   return guard('alert', 'rules', async () => { await db.updateTable('alert_rules').set({ enabled: !!enabled }).where('id', '=', str(id, 'Rule')).execute(); }, ['/alerts']);
 }
 export async function deleteAlertRule(id: string) {
-  return guard('alert', 'rules', async () => { await db.deleteFrom('alert_rules').where('id', '=', str(id, 'Rule')).execute(); }, ['/alerts']);
+  return guard('alert', 'rules', async () => { await db.deleteFrom('alert_rules').where('id', '=', str(id, 'Rule')).execute(); }, ['/alerts'], `Deleted regression rule ${id}`);
 }
-export async function saveSetting(key: 'workspace' | 'run_defaults' | 'retention', value: Record<string, unknown>) {
+export async function saveSetting(key: SettingKey, raw: Record<string, unknown>) {
   return guard('settings', 'manage', async () => {
-    oneOf(key, ['workspace', 'run_defaults', 'retention'] as const, 'Setting');
-    if (json(value).length > 20000) throw new Error('Setting is too large.');
+    oneOf(key, ['workspace', 'run_defaults', 'retention', 'security', 'scoring', 'cost'] as const, 'Setting');
+    if (json(raw).length > 20000) throw new Error('Setting is too large.');
+    const value = cleanSetting(key, raw);
     await db.insertInto('settings').values({ key, value: json(value) }).onConflict((oc) => oc.column('key').doUpdateSet({ value: json(value), updated_at: now() })).execute();
-  }, ['/settings']);
+    if (key === 'workspace') {
+      // Schedule times are wall-clock times in the workspace zone: re-plan them in the new one.
+      const { nextRun } = await import('@/lib/schedule');
+      const tz = await workspaceTz();
+      for (const sc of await db.selectFrom('schedules').select(['id', 'every', 'at_minute', 'days']).where('enabled', '=', true).execute())
+        await db.updateTable('schedules').set({ next_run_at: nextRun(sc.every as 'daily', sc.at_minute, sc.days, new Date(), tz).toISOString() }).where('id', '=', sc.id).execute();
+    }
+  }, ['/settings', '/batches'], `Changed ${key.replace('_', ' ')} settings`);
 }
 /* Team. Nobody can change, disable or remove themselves, and the last active admin always stays. */
 async function guardTeam(targetId: string, change: string) {
@@ -367,21 +386,21 @@ export async function addUser(input: { email: string; name: string; role: string
     const u = await ctx.internalAdapter.createUser({ email, name: str(input.name, 'Name', 120), emailVerified: true, role } as never, { method: 'admin' });
     await ctx.internalAdapter.linkAccount({ userId: u.id, providerId: 'credential', accountId: u.id, password: await ctx.password.hash(pw) });
     return pw;
-  }, ['/settings']);
+  }, ['/settings'], `Added ${input.email} as ${input.role}`);
 }
 export async function setUserRole(id: string, role: string) {
   return guard('team', 'manage', async () => {
     const r = await validRole(role);
     const t = await guardTeam(str(id, 'User'), 'change the role of');
     await db.updateTable('users').set({ role: r, updated_at: now() }).where('id', '=', t.id).execute();
-  }, ['/settings']);
+  }, ['/settings'], async () => `Set the role of ${await emailOf(id)} to ${role}`);
 }
 export async function setUserDisabled(id: string, disabled: boolean) {
   return guard('team', 'manage', async () => {
     const t = await guardTeam(str(id, 'User'), disabled ? 'disable' : 'enable');
     await db.updateTable('users').set({ disabled: !!disabled, updated_at: now() }).where('id', '=', t.id).execute();
     if (disabled) await (await ba()).internalAdapter.deleteUserSessions(t.id); // signed out everywhere, now
-  }, ['/settings']);
+  }, ['/settings'], async () => `${disabled ? 'Disabled' : 'Enabled'} ${await emailOf(id)}`);
 }
 export async function resetUserPassword(id: string) {
   return guard('team', 'manage', async () => {
@@ -394,13 +413,14 @@ export async function resetUserPassword(id: string) {
     else await ctx.internalAdapter.linkAccount({ userId: t.id, providerId: 'credential', accountId: t.id, password: hash });
     await ctx.internalAdapter.deleteUserSessions(t.id);
     return pw;
-  }, ['/settings']);
+  }, ['/settings'], async () => `Reset the password of ${await emailOf(id)}`);
 }
 export async function removeUser(id: string) {
   return guard('team', 'manage', async () => {
     const t = await guardTeam(str(id, 'User'), 'remove');
+    await db.deleteFrom('apikey').where('referenceId', '=', t.id).execute(); // their API keys stop working
     await db.deleteFrom('users').where('id', '=', t.id).execute(); // sessions, accounts and 2FA go with it
-  }, ['/settings']);
+  }, ['/settings'], async () => `Removed ${await emailOf(id)}`);
 }
 
 /* Roles (made by admins; built-in admin/member/viewer live in code) */
@@ -417,14 +437,14 @@ export async function saveRole(input: { id?: string; name: string; description?:
       const id = ['admin', 'member', 'viewer'].includes(slug) || (await db.selectFrom('roles').select('id').where('id', '=', slug).executeTakeFirst()) ? `${slug}-${randomBytes(3).toString('hex')}` : slug;
       await db.insertInto('roles').values({ id, name, description: opt(input.description, 300), permissions: json(permissions) }).execute();
     }
-  }, ['/settings']);
+  }, ['/settings'], `${input.id ? 'Edited' : 'Created'} role “${input.name}”`);
 }
 export async function deleteRole(id: string) {
   return guard('team', 'manage', async () => {
     const used = await db.selectFrom('users').select((e) => e.fn.countAll<number>().as('n')).where('role', '=', str(id, 'Role')).executeTakeFirst();
     if (Number(used?.n ?? 0) > 0) throw new Error(`${used?.n} ${Number(used?.n) === 1 ? 'person has' : 'people have'} this role. Give them another role first.`);
     await db.deleteFrom('roles').where('id', '=', id).execute();
-  }, ['/settings']);
+  }, ['/settings'], async () => `Deleted role “${await nameOf('roles', id)}”`);
 }
 
 /* Notifications */
@@ -438,7 +458,7 @@ export async function addWebhook(input: { url: string; events: string[] }) {
     const secret = `whsec_${randomBytes(24).toString('hex')}`;
     await db.insertInto('webhooks').values({ url, events, secret: sealAll({ s: secret }).s, status: 'untested' }).execute();
     return secret;
-  }, ['/settings']);
+  }, ['/settings'], `Added webhook ${input.url}`);
 }
 export async function updateWebhook(input: { id: string; url: string; events: string[] }) {
   return guard('notification', 'manage', async () => {
@@ -448,10 +468,10 @@ export async function updateWebhook(input: { id: string; url: string; events: st
     const events = (input.events ?? []).filter((e) => (EVENTS as readonly string[]).includes(e));
     if (!events.length) throw new Error('Pick at least one event.');
     await db.updateTable('webhooks').set({ url, events, status: 'untested' }).where('id', '=', str(input.id, 'Webhook')).execute();
-  }, ['/settings', '/alerts']);
+  }, ['/settings', '/alerts'], `Edited webhook ${input.url}`);
 }
 export async function deleteWebhook(id: string) {
-  return guard('notification', 'manage', async () => { await db.deleteFrom('webhooks').where('id', '=', str(id, 'Webhook')).execute(); }, ['/settings']);
+  return guard('notification', 'manage', async () => { await db.deleteFrom('webhooks').where('id', '=', str(id, 'Webhook')).execute(); }, ['/settings'], `Deleted webhook ${id}`);
 }
 /** Saves Slack and email settings. Secrets are sealed; an empty secret field keeps the stored one. */
 export async function saveNotify(input: { slackUrl?: string; slackEvents?: string[]; email?: { host?: string; port?: number; user?: string; pass?: string; from?: string; to?: string; events?: string[] } }) {
@@ -467,14 +487,14 @@ export async function saveNotify(input: { slackUrl?: string; slackEvents?: strin
       email: { host: opt(e.host, 200), port: Number(e.port) || 587, user: opt(e.user, 200), pass: e.pass ? sealAll({ p: e.pass }).p : cur.email?.pass, from: opt(e.from, 200), to: opt(e.to, 1000), events: ev(e.events) },
     };
     await db.insertInto('settings').values({ key: 'notify', value: json(value) }).onConflict((oc) => oc.column('key').doUpdateSet({ value: json(value), updated_at: now() })).execute();
-  }, ['/settings', '/components']);
+  }, ['/settings', '/components'], 'Changed Slack and email notifications');
 }
 export async function clearSlack() {
   return guard('notification', 'manage', async () => {
     const cur = ((await db.selectFrom('settings').select('value').where('key', '=', 'notify').executeTakeFirst())?.value ?? {}) as Record<string, unknown>;
     const value = { ...cur, slack: {} };
     await db.updateTable('settings').set({ value: json(value), updated_at: now() }).where('key', '=', 'notify').execute();
-  }, ['/settings']);
+  }, ['/settings'], 'Removed Slack');
 }
 /** Sends a test "run.finished" to every channel subscribed to it and reports each result. */
 export async function testNotifications() {
@@ -495,7 +515,7 @@ export async function saveStorage(input: { endpoint?: string; region?: string; b
       secretAccessKey: input.secretAccessKey ? sealAll({ k: input.secretAccessKey }).k : cur.s3?.secretAccessKey };
     await db.insertInto('settings').values({ key: 'storage', value: json({ s3 }) }).onConflict((oc) => oc.column('key').doUpdateSet({ value: json({ s3 }), updated_at: now() })).execute();
     await db.updateTable('components').set({ status: s3.endpoint && s3.bucket && s3.accessKeyId && s3.secretAccessKey ? 'available' : 'not configured' }).where('kind', '=', 'storage').where('adapter', '=', 's3').execute();
-  }, ['/settings', '/components']);
+  }, ['/settings', '/components'], 'Changed S3 storage');
 }
 /** Writes, reads back and deletes a small object with the saved S3 settings. */
 export async function testStorage() {
@@ -531,18 +551,18 @@ export async function createApiKey(input: { name: string; permissions: Record<st
       ...(perHour ? { rateLimitEnabled: true, rateLimitTimeWindow: 3_600_000, rateLimitMax: perHour } : { rateLimitEnabled: false }),
     } } as never) as unknown as { key: string };
     return k.key;
-  }, ['/settings']);
+  }, ['/settings'], `Created API key “${input.name}”`);
 }
 export async function revokeApiKey(id: string) {
-  return guard('apiKey', 'manage', async () => { await db.deleteFrom('apikey').where('id', '=', str(id, 'Key')).execute(); }, ['/settings']);
+  return guard('apiKey', 'manage', async () => { await db.deleteFrom('apikey').where('id', '=', str(id, 'Key')).execute(); }, ['/settings'], async () => `Revoked API key “${await nameOf('apikey', id)}”`);
 }
 
 /* Runs */
 export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string }) {
-  return guard('run', 'create', () => queueRun(input), ['/runs', '/']);
+  return guard('run', 'create', () => queueRun(input), ['/runs', '/'], 'Started a run');
 }
 export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number }) {
-  return guard('batch', 'create', () => queueBatch(input), ['/batches', '/runs']);
+  return guard('batch', 'create', () => queueBatch(input), ['/batches', '/runs'], `Started batch “${input.name}”`);
 }
 /* Scheduled runs */
 type ScheduleInput = { id?: string; name: string; tester: string; targets: string[]; suite: string; sheet: string; repeat: number; concurrency: number; every: 'hourly' | 'daily' | 'weekly'; atMinute: number; days: number[] };
@@ -561,21 +581,21 @@ export async function saveSchedule(input: ScheduleInput) {
     const vals = {
       name: str(input.name, 'Name', 200), tester_id: tester.id, target_ids: targets, suite_id: str(input.suite, 'Suite'), sheet_id: str(input.sheet, 'Sheet'),
       repeat: Math.min(5, Math.max(1, Math.round(Number(input.repeat) || 1))), concurrency: Math.min(8, Math.max(1, Math.round(Number(input.concurrency) || 1))),
-      every, at_minute: atMinute, days, next_run_at: nextRun(every, atMinute, days).toISOString(),
+      every, at_minute: atMinute, days, next_run_at: nextRun(every, atMinute, days, new Date(), await workspaceTz()).toISOString(),
     };
     if (input.id) await db.updateTable('schedules').set(vals).where('id', '=', input.id).execute();
     else await db.insertInto('schedules').values({ ...vals, created_by: user.id }).execute();
-  }, ['/batches']);
+  }, ['/batches'], `${input.id ? 'Edited' : 'Created'} schedule “${input.name}”`);
 }
 export async function setScheduleEnabled(id: string, enabled: boolean) {
   return guard('schedule', 'manage', async () => {
     const s = await db.selectFrom('schedules').selectAll().where('id', '=', str(id, 'Schedule')).executeTakeFirstOrThrow();
     const { nextRun } = await import('@/lib/schedule');
-    await db.updateTable('schedules').set({ enabled: !!enabled, next_run_at: enabled ? nextRun(s.every as 'daily', s.at_minute, s.days).toISOString() : s.next_run_at }).where('id', '=', s.id).execute();
-  }, ['/batches']);
+    await db.updateTable('schedules').set({ enabled: !!enabled, next_run_at: enabled ? nextRun(s.every as 'daily', s.at_minute, s.days, new Date(), await workspaceTz()).toISOString() : s.next_run_at }).where('id', '=', s.id).execute();
+  }, ['/batches'], async () => `${enabled ? 'Resumed' : 'Paused'} schedule “${await nameOf('schedules', id)}”`);
 }
 export async function deleteSchedule(id: string) {
-  return guard('schedule', 'manage', async () => { await db.deleteFrom('schedules').where('id', '=', str(id, 'Schedule')).execute(); }, ['/batches']);
+  return guard('schedule', 'manage', async () => { await db.deleteFrom('schedules').where('id', '=', str(id, 'Schedule')).execute(); }, ['/batches'], async () => `Deleted schedule “${await nameOf('schedules', id)}”`);
 }
 /** Runs a schedule now, as a batch, without changing when it next runs on its own. */
 export async function runScheduleNow(id: string) {
@@ -584,7 +604,7 @@ export async function runScheduleNow(id: string) {
     const b = await queueBatch({ name: `${s.name} · run now`, tester: s.tester_id, targets: s.target_ids, suite: s.suite_id, sheet: s.sheet_id, repeat: s.repeat, concurrency: s.concurrency });
     await db.updateTable('schedules').set({ last_run_at: new Date().toISOString(), last_batch_id: b.id }).where('id', '=', s.id).execute();
     return b.id;
-  }, ['/batches', '/runs']);
+  }, ['/batches', '/runs'], async () => `Ran schedule “${await nameOf('schedules', id)}” now`);
 }
 export async function rescoreRun(input: { runId: string; reason: string }) {
   return guard('run', 'rescore', async () => {
@@ -597,7 +617,7 @@ export async function rescoreRun(input: { runId: string; reason: string }) {
     const pending = await db.selectFrom('run_rescores').select('id').where('run_id', '=', runId).where('status', 'in', ['queued', 'running']).executeTakeFirst();
     if (pending) throw new Error('A rescore of this run is already in progress.');
     await db.insertInto('run_rescores').values({ run_id: runId, reason, requested_by: user.id }).execute();
-  }, ['/runs']);
+  }, ['/runs'], `Rescored run ${input.runId.slice(0, 8)}`);
 }
 
 /* Deleting things. Runs keep their own frozen copy of what they used, but a run without its agent, suite or sheet
@@ -661,9 +681,21 @@ export async function deleteItem(input: { kind: Deletable; id: string; alsoOnPla
     for (const r of runIds) rmSync(path.join(process.cwd(), 'data', 'recordings', r), { recursive: true, force: true });
     const others = kind === 'run' ? '' : ` with ${runIds.length} run${runIds.length === 1 ? '' : 's'}`;
     return `Deleted${others}.${note}`;
-  }, ['/agents', '/runs', '/run', '/suites', '/sheets', '/batches', '/']);
+  }, ['/agents', '/runs', '/run', '/suites', '/sheets', '/batches', '/'], async () => `Deleted ${input.kind} “${input.kind === 'run' ? input.id.slice(0, 8) : await nameOf(({ agent: 'agents', suite: 'suites', sheet: 'scoring_sheets', batch: 'batches' } as const)[input.kind] as 'agents', input.id)}”`);
 }
 /** Deletes several runs (with recordings). Runs still in progress are skipped and reported. */
+/** Settings → Recordings and data → Delete now: recordings or whole runs older than `days`, finished runs only. */
+export async function purgeOld(input: { what: 'recordings' | 'runs'; days: number }) {
+  const what = oneOf(input.what, ['recordings', 'runs'] as const, 'What');
+  const days = Math.min(3650, Math.max(1, Math.round(Number(input.days) || 0)));
+  return guard('run', 'delete', async () => {
+    await requirePermission('settings', 'manage');
+    const { applyRetention } = await import('@/worker/retention');
+    const r = await applyRetention(what === 'runs' ? { dataDays: days } : { recordingsDays: days });
+    return what === 'runs' ? `${r.runsDeleted} run${r.runsDeleted === 1 ? '' : 's'} deleted` : `Recordings removed from ${r.recordingsDeleted} run${r.recordingsDeleted === 1 ? '' : 's'}`;
+  }, ['/runs', '/settings'], `Deleted ${what} older than ${days} days`);
+}
+
 export async function deleteRuns(ids: string[]) {
   return guard('run', 'delete', async () => {
     if (!Array.isArray(ids) || !ids.length) throw new Error('Select at least one run.');
@@ -672,7 +704,7 @@ export async function deleteRuns(ids: string[]) {
     if (gone.length) await db.deleteFrom('runs').where('id', 'in', gone).execute();
     for (const r of gone) rmSync(path.join(process.cwd(), 'data', 'recordings', r), { recursive: true, force: true });
     return `Deleted ${gone.length} run${gone.length === 1 ? '' : 's'}${live.length ? `; ${live.length} still in progress ${live.length === 1 ? 'was' : 'were'} kept` : ''}.`;
-  }, ['/runs', '/', '/batches']);
+  }, ['/runs', '/', '/batches'], `Deleted ${ids.length} run${ids.length === 1 ? '' : 's'}`);
 }
 export async function deleteAgent(input: { id: string; alsoOnPlatform?: boolean }) { return deleteItem({ kind: 'agent', ...input }); }
 
@@ -682,5 +714,5 @@ export async function stopRun(id: string) {
     // Not picked up yet: nothing to score, stop outright. In progress: ask the worker, which ends the sessions, scores what was recorded and then sets 'stopped'.
     await db.updateTable('runs').set({ status: 'stopped', ended_at: now() }).where('id', '=', runId).where('status', '=', 'queued').execute();
     await db.updateTable('runs').set({ stop_requested_at: now() }).where('id', '=', runId).where('status', 'not in', ['done', 'error', 'stopped']).execute();
-  }, ['/runs']);
+  }, ['/runs'], `Stopped run ${id.slice(0, 8)}`);
 }

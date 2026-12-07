@@ -1,4 +1,5 @@
 import { db } from '@/lib/server/db';
+import { setting } from '@/lib/server/settings';
 
 type Severity = 'high' | 'medium' | 'low';
 /**
@@ -28,7 +29,8 @@ export async function checkAlerts(runId: string): Promise<Raised[]> {
   const rules = ((await db.selectFrom('alert_rules').selectAll().where('enabled', '=', true).execute()) as unknown as Rule[])
     .filter((r) => !r.target_id || r.target_id === run.target_id);
   if (!rules.length) return [];
-  const since = new Date(new Date(run.created_at).getTime() - 7 * 86_400_000).toISOString();
+  // Settings → Scoring: how far back the baseline reaches.
+  const since = new Date(new Date(run.created_at).getTime() - (await setting('scoring')).baselineDays * 86_400_000).toISOString();
   const prior = await db.selectFrom('runs').select(['id', 'metrics', 'status', 'score']).where('target_id', '=', run.target_id).where('id', '<>', runId).where('created_at', '>=', since as never).where('created_at', '<', run.created_at as never).orderBy('created_at', 'desc').execute();
   const scored = prior.filter((p) => p.score !== null);
   const runLevel = async (ids: string[]) => ids.length ? db.selectFrom('scores').select(['run_id', 'criterion_name', 'value']).where('run_id', 'in', ids).where('case_key', 'is', null).where('scored', '=', true).execute() : [];
@@ -108,7 +110,8 @@ export async function checkAlerts(runId: string): Promise<Raised[]> {
 }
 
 /** Judgments the judge was unsure about go to the human review queue on Insights. */
-export async function queueReviews(runId: string, threshold = 0.6) {
+export async function queueReviews(runId: string, threshold?: number) {
+  threshold ??= (await setting('scoring')).reviewBelow; // Settings → Scoring
   const low = await db.selectFrom('scores').select(['case_key', 'criterion_name', 'level', 'max_level', 'confidence', 'reasoning']).where('run_id', '=', runId).where('scored', '=', true).where('confidence', 'is not', null).where('case_key', 'is not', null).execute();
   const rows = low.filter((s) => Number(s.confidence) < threshold && Number(s.confidence) < 1);
   if (rows.length) await db.insertInto('reviews').values(rows.map((s) => ({ run_id: runId, case_key: s.case_key, criterion_name: s.criterion_name, level: `${s.level} of ${s.max_level}`, confidence: String(s.confidence), why: s.reasoning.slice(0, 500) }))).execute();

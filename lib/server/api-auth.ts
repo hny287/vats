@@ -11,7 +11,13 @@ export async function apiKey(req: Request, resource: Resource, action: string): 
   if (!raw) return Response.json({ error: 'Send your API key as "Authorization: Bearer <key>". Create one in Settings → API keys.' }, { status: 401 });
   const { auth } = await import('@/lib/server/better-auth');
   const r = await auth.api.verifyApiKey({ body: { key: raw, permissions: { [resource]: [action] } } }) as { valid: boolean; error?: { code?: string; message?: string } | null; key?: { id: string; referenceId?: string; userId?: string } | null };
-  if (r.valid && r.key) return { keyId: r.key.id, userId: String(r.key.referenceId ?? r.key.userId ?? '') };
+  if (r.valid && r.key) {
+    const userId = String(r.key.referenceId ?? r.key.userId ?? '');
+    // A key works only while the person who made it is still here and enabled.
+    const owner = await db.selectFrom('users').select('disabled').where('id', '=', userId).executeTakeFirst();
+    if (!owner || owner.disabled) return Response.json({ error: 'This key belongs to someone who was removed or disabled.' }, { status: 401 });
+    return { keyId: r.key.id, userId };
+  }
   const code = r.error?.code ?? '';
   // Better Auth reports a missing permission as KEY_NOT_FOUND; check the key alone to tell the two apart.
   if (code === 'KEY_NOT_FOUND' && ((await auth.api.verifyApiKey({ body: { key: raw } })) as { valid: boolean }).valid) return Response.json({ error: `This key lacks "${resource}: ${action}". Give it that permission in Settings → API keys.` }, { status: 403 });

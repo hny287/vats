@@ -147,6 +147,16 @@ export interface ApiKeys {
   scope: string;
 }
 
+export interface AuditLog {
+  action: string;
+  actor: string;
+  actor_id: string | null;
+  at: Generated<Timestamp>;
+  id: Generated<Int8>;
+  ip: string | null;
+  target: string;
+}
+
 export interface AuthThrottle {
   count: Generated<number>;
   key: string;
@@ -461,6 +471,7 @@ export interface DB {
   api_calls: ApiCalls;
   api_keys: ApiKeys;
   apikey: Apikey;
+  audit_log: AuditLog;
   auth_throttle: AuthThrottle;
   batches: Batches;
   case_segments: CaseSegments;

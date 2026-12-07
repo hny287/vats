@@ -2,7 +2,8 @@ import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
 import { unseal } from '@/lib/server/vault';
 import { platformAdapter } from '@/lib/adapters/platform';
-import { tokenCost } from '@/lib/pricing';
+import { priceFor, tokenCost } from '@/lib/pricing';
+import { setting } from '@/lib/server/settings';
 
 const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Object.entries((sealed ?? {}) as Record<string, string>).map(([k, v]) => [k, unseal(v) ?? '']));
 
@@ -23,7 +24,13 @@ export async function recordCost(runId: string, { attempts = 6, waitMs = 10_000 
   const sessions = await db.selectFrom('run_sessions').innerJoin('runs', 'runs.id', 'run_sessions.run_id')
     .select(['run_sessions.side', 'run_sessions.platform', 'run_sessions.remote_session_id', 'runs.tester_id', 'runs.target_id']).where('run_id', '=', runId).execute();
   const sides: CostBreakdown['sides'] = [];
+  const { prices } = await setting('cost');
+  const run = await db.selectFrom('runs').select(['started_at', 'ended_at']).where('id', '=', runId).executeTakeFirst();
+  const minutes = run?.started_at && run?.ended_at ? (new Date(run.ended_at).getTime() - new Date(run.started_at).getTime()) / 60_000 : null;
   for (const s of sessions) {
+    // Your per-minute rate for this platform (Settings → Cost) wins over what the platform reports.
+    const own = priceFor(s.platform, prices)?.perMin;
+    if (own !== undefined && minutes !== null) { sides.push({ side: s.side, platform: s.platform, usd: Math.round(own * minutes * 10000) / 10000, note: `your rate: $${own}/min` }); continue; }
     const a = await db.selectFrom('agents').leftJoin('platform_connections as c', 'c.id', 'agents.connection_id').select(['c.credentials']).where('agents.id', '=', s.side === 'tester' ? s.tester_id : s.target_id).executeTakeFirst();
     const adapter = (() => { try { return platformAdapter(s.platform); } catch { return null; } })();
     if (!adapter?.callCost || !s.remote_session_id || !a?.credentials) { sides.push({ side: s.side, platform: s.platform, usd: null, note: `${s.platform} does not report a per-call price` }); continue; }
@@ -40,7 +47,7 @@ export async function recordCost(runId: string, { attempts = 6, waitMs = 10_000 
     const p = c.payload as { inputTokens?: number | null; outputTokens?: number | null; model?: string };
     inTok += Number(p.inputTokens ?? 0); outTok += Number(p.outputTokens ?? 0); model ??= p.model ?? null;
   }
-  const judgeUsd = calls.length ? (model ? tokenCost(model, inTok, outTok) : null) : 0;
+  const judgeUsd = calls.length ? (model ? tokenCost(model, inTok, outTok, prices) : null) : 0;
   const parts = [...sides.map((s) => s.usd), judgeUsd];
   const total = Math.round(parts.reduce<number>((a, b) => a + (b ?? 0), 0) * 10000) / 10000;
   const out: CostBreakdown = { sides, judge: { usd: judgeUsd, calls: calls.length, inTok, outTok, model }, total, complete: parts.every((p) => p !== null) };
