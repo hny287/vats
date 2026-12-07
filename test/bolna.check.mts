@@ -28,3 +28,16 @@ assert.deepEqual([tools.input, tools.output], [{ provider: 'freeswitch', format:
 assert.equal(tools.transcriber.sampling_rate, 16000);
 await assert.rejects(bolna.createTester!({ apiKey: 'k' }, { name: 'T', persona: 'p', behaviour: 'b', markersUrl: 'x' }), /Pick a voice/);
 console.log('bolna check ok');
+
+// Web-call audio: raw PCM16 at 24 kHz, or a WAV whose header gives the rate.
+{
+  const { decodeAudio } = await import('../lib/adapters/platform/bolna');
+  const raw = Buffer.alloc(480); raw.writeInt16LE(1234, 0);
+  const a = decodeAudio(raw);
+  if (a.wav || a.rate !== 24000 || a.pcm.length !== 240 || a.pcm[0] !== 1234) throw new Error(`raw decode wrong: ${JSON.stringify({ wav: a.wav, rate: a.rate, n: a.pcm.length })}`);
+  const data = Buffer.alloc(320); data.writeInt16LE(-500, 0);
+  const h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + data.length, 4); h.write('WAVE', 8); h.write('fmt ', 12); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(1, 22); h.writeUInt32LE(16000, 24); h.writeUInt32LE(32000, 28); h.writeUInt16LE(2, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(data.length, 40);
+  const w = decodeAudio(Buffer.concat([h, data]));
+  if (!w.wav || w.rate !== 16000 || w.pcm.length !== 160 || w.pcm[0] !== -500) throw new Error(`wav decode wrong: ${JSON.stringify({ wav: w.wav, rate: w.rate, n: w.pcm.length })}`);
+  console.log('bolna web-call audio decode ok');
+}

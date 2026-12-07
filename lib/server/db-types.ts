@@ -224,6 +224,780 @@ export interface Criteria {
   weight: number;
 }
 
+export interface MastraMastraAgents {
+  activeVersionId: string | null;
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  favoriteCount: number | null;
+  id: string;
+  metadata: Json | null;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  visibility: string | null;
+}
+
+export interface MastraMastraAgentVersions {
+  agentId: string;
+  agents: Json | null;
+  browser: Json | null;
+  changedFields: Json | null;
+  changeMessage: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  defaultOptions: Json | null;
+  description: string | null;
+  durable: Json | null;
+  id: string;
+  inputProcessors: Json | null;
+  instructions: string;
+  integrationTools: Json | null;
+  mcpClients: Json | null;
+  memory: Json | null;
+  model: Json;
+  modelList: Json | null;
+  name: string;
+  outputProcessors: Json | null;
+  requestContextSchema: Json | null;
+  scorers: Json | null;
+  skills: Json | null;
+  skillsFormat: string | null;
+  toolProviders: Json | null;
+  tools: Json | null;
+  versionNumber: number;
+  workflows: Json | null;
+  workspace: Json | null;
+}
+
+export interface MastraMastraAiSpans {
+  attributes: Json | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  endedAt: Timestamp | null;
+  endedAtZ: Generated<Timestamp | null>;
+  entityId: string | null;
+  entityName: string | null;
+  entityType: string | null;
+  entityVersionId: string | null;
+  environment: string | null;
+  error: Json | null;
+  errorCount: number | null;
+  errorPreview: string | null;
+  experimentId: string | null;
+  externalParentSpanId: string | null;
+  input: Json | null;
+  inputPreview: string | null;
+  isEvent: boolean;
+  links: Json | null;
+  metadata: Json | null;
+  model: string | null;
+  name: string;
+  organizationId: string | null;
+  outcome: string | null;
+  output: Json | null;
+  outputPreview: string | null;
+  parentEntityId: string | null;
+  parentEntityName: string | null;
+  parentEntityType: string | null;
+  parentEntityVersionId: string | null;
+  parentSpanId: string | null;
+  provider: string | null;
+  requestContext: Json | null;
+  requestId: string | null;
+  resourceId: string | null;
+  resumedFromSpanId: string | null;
+  rootEntityId: string | null;
+  rootEntityName: string | null;
+  rootEntityType: string | null;
+  rootEntityVersionId: string | null;
+  runId: string | null;
+  scope: Json | null;
+  serviceName: string | null;
+  sessionId: string | null;
+  source: string | null;
+  spanId: string;
+  spanType: string;
+  startedAt: Timestamp;
+  startedAtZ: Generated<Timestamp | null>;
+  stopReason: string | null;
+  stopReasonContext: Json | null;
+  tags: Json | null;
+  threadId: string | null;
+  timeToFirstChunkMs: number | null;
+  timeToFirstTokenMs: number | null;
+  traceId: string;
+  updatedAt: Timestamp | null;
+  updatedAtZ: Generated<Timestamp | null>;
+  userId: string | null;
+}
+
+export interface MastraMastraBackgroundTasks {
+  agent_id: string;
+  args: Json;
+  completedAt: Timestamp | null;
+  completedAtZ: Generated<Timestamp | null>;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  error: Json | null;
+  expiresAt: Timestamp | null;
+  expiresAtZ: Generated<Timestamp | null>;
+  id: string;
+  leaseExpiresAt: Timestamp | null;
+  leaseExpiresAtZ: Generated<Timestamp | null>;
+  max_retries: number;
+  metadata: Json | null;
+  ownerId: string | null;
+  resource_id: string | null;
+  result: Json | null;
+  retry_count: number;
+  run_id: string;
+  startedAt: Timestamp | null;
+  startedAtZ: Generated<Timestamp | null>;
+  status: string;
+  suspend_payload: Json | null;
+  suspendedAt: Timestamp | null;
+  suspendedAtZ: Generated<Timestamp | null>;
+  thread_id: string | null;
+  timeout_ms: number;
+  tool_call_id: string;
+  tool_name: string;
+}
+
+export interface MastraMastraChannelConfig {
+  data: Json;
+  platform: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraChannelInstallations {
+  agentId: string;
+  configHash: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  data: Json;
+  error: string | null;
+  id: string;
+  platform: string;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  webhookId: string | null;
+}
+
+export interface MastraMastraDatasetItems {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  datasetId: string;
+  datasetVersion: number;
+  expectedTrajectory: Json | null;
+  externalId: string | null;
+  groundTruth: Json | null;
+  id: string;
+  input: Json;
+  isDeleted: boolean;
+  metadata: Json | null;
+  organizationId: string | null;
+  projectId: string | null;
+  requestContext: Json | null;
+  scorerIds: Json | null;
+  source: Json | null;
+  toolMocks: Json | null;
+  unmockedToolPolicy: string | null;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  validTo: number | null;
+}
+
+export interface MastraMastraDatasets {
+  candidateId: string | null;
+  candidateKey: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  description: string | null;
+  groundTruthSchema: Json | null;
+  id: string;
+  inputSchema: Json | null;
+  metadata: Json | null;
+  name: string;
+  organizationId: string | null;
+  projectId: string | null;
+  requestContextSchema: Json | null;
+  scorerIds: Json | null;
+  tags: Json | null;
+  targetIds: Json | null;
+  targetType: string | null;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  version: number;
+}
+
+export interface MastraMastraDatasetVersions {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  datasetId: string;
+  id: string;
+  version: number;
+}
+
+export interface MastraMastraExperimentResults {
+  attempt: number | null;
+  comment: string | null;
+  completedAt: Timestamp;
+  completedAtZ: Generated<Timestamp | null>;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  error: Json | null;
+  experimentId: string;
+  groundTruth: Json | null;
+  id: string;
+  input: Json;
+  itemDatasetVersion: number | null;
+  itemId: string;
+  metadata: Json | null;
+  organizationId: string | null;
+  output: Json | null;
+  projectId: string | null;
+  retryCount: number;
+  startedAt: Timestamp;
+  startedAtZ: Generated<Timestamp | null>;
+  status: string | null;
+  tags: Json | null;
+  toolMockReport: Json | null;
+  traceId: string | null;
+}
+
+export interface MastraMastraExperiments {
+  agentVersion: string | null;
+  comparisonId: string | null;
+  completedAt: Timestamp | null;
+  completedAtZ: Generated<Timestamp | null>;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  datasetId: string | null;
+  datasetVersion: number | null;
+  description: string | null;
+  experimentSetId: string | null;
+  failedCount: number;
+  id: string;
+  metadata: Json | null;
+  name: string | null;
+  organizationId: string | null;
+  projectId: string | null;
+  provenance: Json | null;
+  runnerAttestation: Json | null;
+  scorerIds: Json | null;
+  scorerVersions: Json | null;
+  skippedCount: number;
+  startedAt: Timestamp | null;
+  startedAtZ: Generated<Timestamp | null>;
+  status: string;
+  succeededCount: number;
+  targetId: string | null;
+  targetType: string | null;
+  totalItems: number;
+  trialIndex: number | null;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  variantId: string | null;
+}
+
+export interface MastraMastraFavorites {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  entityId: string;
+  entityType: string;
+  userId: string;
+}
+
+export interface MastraMastraMcpClients {
+  activeVersionId: string | null;
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  metadata: Json | null;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraMcpClientVersions {
+  changedFields: Json | null;
+  changeMessage: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  description: string | null;
+  id: string;
+  mcpClientId: string;
+  name: string;
+  servers: Json;
+  versionNumber: number;
+}
+
+export interface MastraMastraMcpServers {
+  activeVersionId: string | null;
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  metadata: Json | null;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraMcpServerVersions {
+  agents: Json | null;
+  changedFields: Json | null;
+  changeMessage: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  description: string | null;
+  id: string;
+  instructions: string | null;
+  isLatest: boolean | null;
+  mcpServerId: string;
+  name: string;
+  packageCanonical: string | null;
+  releaseDate: string | null;
+  repository: Json | null;
+  tools: Json | null;
+  version: string;
+  versionNumber: number;
+  workflows: Json | null;
+}
+
+export interface MastraMastraMemoryRunFences {
+  generation: Int8;
+  ownerId: string;
+  retiredAt: Int8 | null;
+  runId: string;
+}
+
+export interface MastraMastraMessages {
+  content: string;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  resourceId: string | null;
+  role: string;
+  thread_id: string;
+  type: string;
+}
+
+export interface MastraMastraNotifications {
+  agentId: string | null;
+  archivedAt: Timestamp | null;
+  archivedAtZ: Generated<Timestamp | null>;
+  attributes: Json | null;
+  coalescedCount: number;
+  coalesceKey: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  dedupeKey: string | null;
+  deliverAt: Timestamp | null;
+  deliverAtZ: Generated<Timestamp | null>;
+  deliveredAt: Timestamp | null;
+  deliveredAtZ: Generated<Timestamp | null>;
+  deliveredSignalId: string | null;
+  deliveryAttempts: number;
+  deliveryReason: string | null;
+  discardedAt: Timestamp | null;
+  discardedAtZ: Generated<Timestamp | null>;
+  dismissedAt: Timestamp | null;
+  dismissedAtZ: Generated<Timestamp | null>;
+  id: string;
+  kind: string;
+  lastDeliveryAttemptAt: Timestamp | null;
+  lastDeliveryAttemptAtZ: Generated<Timestamp | null>;
+  lastDeliveryError: string | null;
+  metadata: Json | null;
+  payload: Json | null;
+  priority: string;
+  resourceId: string | null;
+  seenAt: Timestamp | null;
+  seenAtZ: Generated<Timestamp | null>;
+  source: string;
+  sourceId: string | null;
+  status: string;
+  summary: string;
+  summaryAt: Timestamp | null;
+  summaryAtZ: Generated<Timestamp | null>;
+  summarySignalId: string | null;
+  threadId: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraObservationalMemory {
+  activeObservations: string;
+  activeObservationsPendingUpdate: string | null;
+  bufferedMessageIds: Json | null;
+  bufferedObservationChunks: Json | null;
+  bufferedObservations: string | null;
+  bufferedObservationTokens: number | null;
+  bufferedReflection: string | null;
+  bufferedReflectionInputTokens: number | null;
+  bufferedReflectionTokens: number | null;
+  config: string;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  generationCount: number;
+  id: string;
+  isBufferingObservation: boolean;
+  isBufferingReflection: boolean;
+  isObserving: boolean;
+  isReflecting: boolean;
+  lastBufferedAtTime: Timestamp | null;
+  lastBufferedAtTimeZ: Generated<Timestamp | null>;
+  lastBufferedAtTokens: number;
+  lastObservedAt: Timestamp | null;
+  lastObservedAtZ: Generated<Timestamp | null>;
+  lastReflectionAt: Timestamp | null;
+  lastReflectionAtZ: Generated<Timestamp | null>;
+  lookupKey: string;
+  metadata: Json | null;
+  observationTokenCount: number;
+  observedMessageIds: Json | null;
+  observedTimezone: string | null;
+  originType: string;
+  pendingMessageTokens: number;
+  reflectedObservationLineCount: number | null;
+  resourceId: string | null;
+  scope: string;
+  supersededBy: string | null;
+  threadId: string | null;
+  totalTokensObserved: number;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraPromptBlocks {
+  activeVersionId: string | null;
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  metadata: Json | null;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraPromptBlockVersions {
+  blockId: string;
+  changedFields: Json | null;
+  changeMessage: string | null;
+  content: string;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  description: string | null;
+  id: string;
+  name: string;
+  requestContextSchema: Json | null;
+  rules: Json | null;
+  versionNumber: number;
+}
+
+export interface MastraMastraResources {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  metadata: Json | null;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  workingMemory: string | null;
+}
+
+export interface MastraMastraSchedules {
+  created_at: Int8;
+  cron: string;
+  end_at: Int8 | null;
+  id: string;
+  last_fire_at: Int8 | null;
+  last_run_id: string | null;
+  metadata: Json | null;
+  next_fire_at: Int8;
+  owner_id: string | null;
+  owner_type: string | null;
+  run_at: Int8 | null;
+  status: string;
+  target: Json;
+  tenant_id: string | null;
+  tenant_key: string | null;
+  timezone: string | null;
+  updated_at: Int8;
+}
+
+export interface MastraMastraScheduleTriggers {
+  actual_fire_at: Int8;
+  error: string | null;
+  id: string;
+  metadata: Json | null;
+  outcome: string;
+  parent_trigger_id: string | null;
+  run_id: string | null;
+  schedule_id: string;
+  scheduled_fire_at: Int8;
+  tenant_id: string | null;
+  tenant_key: string | null;
+  trigger_kind: string;
+}
+
+export interface MastraMastraScorerDefinitions {
+  activeVersionId: string | null;
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  metadata: Json | null;
+  organizationId: string | null;
+  projectId: string | null;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraScorerDefinitionVersions {
+  changedFields: Json | null;
+  changeMessage: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  defaultSampling: Json | null;
+  description: string | null;
+  id: string;
+  instructions: string | null;
+  model: Json | null;
+  name: string;
+  presetConfig: Json | null;
+  scoreRange: Json | null;
+  scorerDefinitionId: string;
+  type: string;
+  versionNumber: number;
+}
+
+export interface MastraMastraScorers {
+  additionalContext: Json | null;
+  analyzePrompt: string | null;
+  analyzeStepResult: Json | null;
+  batchId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  datasetId: string | null;
+  datasetItemId: string | null;
+  entity: Json | null;
+  entityId: string | null;
+  entityType: string | null;
+  extractPrompt: string | null;
+  extractStepResult: Json | null;
+  generateReasonPrompt: string | null;
+  generateScorePrompt: string | null;
+  id: string;
+  input: Json;
+  metadata: Json | null;
+  organizationId: string | null;
+  output: Json;
+  preprocessPrompt: string | null;
+  preprocessStepResult: Json | null;
+  projectId: string | null;
+  reason: string | null;
+  reasonPrompt: string | null;
+  requestContext: Json | null;
+  resourceId: string | null;
+  runId: string;
+  score: number;
+  scorer: Json;
+  scorerId: string;
+  source: string;
+  spanId: string | null;
+  threadId: string | null;
+  traceId: string | null;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraSkillBlobs {
+  content: string;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  hash: string;
+  mimeType: string | null;
+  size: number;
+}
+
+export interface MastraMastraSkills {
+  activeVersionId: string | null;
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  favoriteCount: number | null;
+  id: string;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  visibility: string | null;
+}
+
+export interface MastraMastraSkillVersions {
+  assets: Json | null;
+  changedFields: Json | null;
+  changeMessage: string | null;
+  compatibility: Json | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  description: string;
+  files: Json | null;
+  id: string;
+  instructions: string;
+  license: string | null;
+  metadata: Json | null;
+  name: string;
+  references: Json | null;
+  scripts: Json | null;
+  skillId: string;
+  source: Json | null;
+  tree: Json | null;
+  versionNumber: number;
+}
+
+export interface MastraMastraThreads {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  metadata: Json | null;
+  resourceId: string;
+  signalRunId: string | null;
+  title: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraThreadState {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  threadId: string;
+  type: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  value: Json;
+}
+
+export interface MastraMastraToolProviderConnections {
+  authorId: string;
+  connectionId: string;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  label: string | null;
+  providerId: string;
+  scope: string;
+  toolkit: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraWorkflowDefinitions {
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  description: string | null;
+  graph: Json;
+  id: string;
+  inputSchema: Json;
+  metadata: Json | null;
+  outputSchema: Json;
+  requestContextSchema: Json | null;
+  schedule: Json | null;
+  source: string;
+  stateSchema: Json | null;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraWorkflowRunEntries {
+  first_seq: number | null;
+  kind: string;
+  payload: Json | null;
+  run_id: string;
+  seq: number;
+  step_id: string | null;
+  workflow_name: string;
+}
+
+export interface MastraMastraWorkflowRunOwners {
+  generation: Int8;
+  leaseExpiresAt: Int8 | null;
+  ownerId: string;
+  runId: string;
+  updatedAt: Int8;
+}
+
+export interface MastraMastraWorkflowRuns {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  header: Json;
+  lastSeq: number;
+  resourceId: string | null;
+  run_id: string;
+  runToken: string;
+  startStateSeq: number;
+  stateBytes: number | null;
+  statePatchBytes: number;
+  statePatchCount: number;
+  stateSeq: number;
+  stateShared: boolean;
+  status: string;
+  threadId: string | null;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  workflow_name: string;
+}
+
+export interface MastraMastraWorkflowSnapshot {
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  resourceId: string | null;
+  run_id: string;
+  snapshot: Json;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+  workflow_name: string;
+}
+
+export interface MastraMastraWorkspaces {
+  activeVersionId: string | null;
+  authorId: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  id: string;
+  metadata: Json | null;
+  status: string;
+  updatedAt: Timestamp;
+  updatedAtZ: Generated<Timestamp | null>;
+}
+
+export interface MastraMastraWorkspaceVersions {
+  autoSync: boolean | null;
+  changedFields: Json | null;
+  changeMessage: string | null;
+  createdAt: Timestamp;
+  createdAtZ: Generated<Timestamp | null>;
+  description: string | null;
+  filesystem: Json | null;
+  id: string;
+  mounts: Json | null;
+  name: string;
+  operationTimeout: number | null;
+  sandbox: Json | null;
+  search: Json | null;
+  skills: Json | null;
+  tools: Json | null;
+  versionNumber: number;
+  workspaceId: string;
+}
+
 export interface ModelConfigs {
   created_at: Generated<Timestamp>;
   credentials: Generated<Json>;
@@ -402,6 +1176,23 @@ export interface Suites {
   updated_at: Generated<Timestamp>;
 }
 
+export interface TalkSessions {
+  agent_id: string;
+  cost: Numeric | null;
+  created_at: Generated<Timestamp>;
+  end_reason: string | null;
+  ended_at: Timestamp | null;
+  error: string | null;
+  id: Generated<string>;
+  remote_session_id: string | null;
+  room: Generated<string>;
+  started_at: Timestamp | null;
+  started_by: string | null;
+  status: Generated<string>;
+  stop_requested_at: Timestamp | null;
+  transcript: Generated<Json>;
+}
+
 export interface Turns {
   case_key: string | null;
   end_ms: number;
@@ -478,6 +1269,47 @@ export interface DB {
   cases: Cases;
   components: Components;
   criteria: Criteria;
+  "mastra.mastra_agent_versions": MastraMastraAgentVersions;
+  "mastra.mastra_agents": MastraMastraAgents;
+  "mastra.mastra_ai_spans": MastraMastraAiSpans;
+  "mastra.mastra_background_tasks": MastraMastraBackgroundTasks;
+  "mastra.mastra_channel_config": MastraMastraChannelConfig;
+  "mastra.mastra_channel_installations": MastraMastraChannelInstallations;
+  "mastra.mastra_dataset_items": MastraMastraDatasetItems;
+  "mastra.mastra_dataset_versions": MastraMastraDatasetVersions;
+  "mastra.mastra_datasets": MastraMastraDatasets;
+  "mastra.mastra_experiment_results": MastraMastraExperimentResults;
+  "mastra.mastra_experiments": MastraMastraExperiments;
+  "mastra.mastra_favorites": MastraMastraFavorites;
+  "mastra.mastra_mcp_client_versions": MastraMastraMcpClientVersions;
+  "mastra.mastra_mcp_clients": MastraMastraMcpClients;
+  "mastra.mastra_mcp_server_versions": MastraMastraMcpServerVersions;
+  "mastra.mastra_mcp_servers": MastraMastraMcpServers;
+  "mastra.mastra_memory_run_fences": MastraMastraMemoryRunFences;
+  "mastra.mastra_messages": MastraMastraMessages;
+  "mastra.mastra_notifications": MastraMastraNotifications;
+  "mastra.mastra_observational_memory": MastraMastraObservationalMemory;
+  "mastra.mastra_prompt_block_versions": MastraMastraPromptBlockVersions;
+  "mastra.mastra_prompt_blocks": MastraMastraPromptBlocks;
+  "mastra.mastra_resources": MastraMastraResources;
+  "mastra.mastra_schedule_triggers": MastraMastraScheduleTriggers;
+  "mastra.mastra_schedules": MastraMastraSchedules;
+  "mastra.mastra_scorer_definition_versions": MastraMastraScorerDefinitionVersions;
+  "mastra.mastra_scorer_definitions": MastraMastraScorerDefinitions;
+  "mastra.mastra_scorers": MastraMastraScorers;
+  "mastra.mastra_skill_blobs": MastraMastraSkillBlobs;
+  "mastra.mastra_skill_versions": MastraMastraSkillVersions;
+  "mastra.mastra_skills": MastraMastraSkills;
+  "mastra.mastra_thread_state": MastraMastraThreadState;
+  "mastra.mastra_threads": MastraMastraThreads;
+  "mastra.mastra_tool_provider_connections": MastraMastraToolProviderConnections;
+  "mastra.mastra_workflow_definitions": MastraMastraWorkflowDefinitions;
+  "mastra.mastra_workflow_run_entries": MastraMastraWorkflowRunEntries;
+  "mastra.mastra_workflow_run_owners": MastraMastraWorkflowRunOwners;
+  "mastra.mastra_workflow_runs": MastraMastraWorkflowRuns;
+  "mastra.mastra_workflow_snapshot": MastraMastraWorkflowSnapshot;
+  "mastra.mastra_workspace_versions": MastraMastraWorkspaceVersions;
+  "mastra.mastra_workspaces": MastraMastraWorkspaces;
   model_configs: ModelConfigs;
   platform_connections: PlatformConnections;
   reviews: Reviews;
@@ -492,6 +1324,7 @@ export interface DB {
   session: Session;
   settings: Settings;
   suites: Suites;
+  talk_sessions: TalkSessions;
   turns: Turns;
   twoFactor: TwoFactor;
   users: Users;

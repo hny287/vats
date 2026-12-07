@@ -24,7 +24,7 @@ const ZONES = ['UTC', ...[...new Set(Intl.supportedValuesOf('timeZone').map((z) 
 const on = (f: FormData, k: string) => f.get(k) === 'on';
 
 /** A settings form that saves one settings key. `canEdit` false: fields disabled, no Save. */
-function SettingsForm({ k, build, canEdit, title, description, children }: { k: 'workspace' | 'run_defaults' | 'retention' | 'security' | 'scoring' | 'cost'; build: (f: FormData) => Vals; canEdit: boolean; title: string; description?: React.ReactNode; children: React.ReactNode }) {
+function SettingsForm({ k, build, canEdit, title, description, children }: { k: 'workspace' | 'run_defaults' | 'retention' | 'security' | 'scoring' | 'cost' | 'rooms'; build: (f: FormData) => Vals; canEdit: boolean; title: string; description?: React.ReactNode; children: React.ReactNode }) {
   const router = useRouter();
   const [busy, setBusy] = useState(false);
   return (
@@ -207,6 +207,18 @@ export function CostForm({ cap, prices, canEdit }: { cap: number; prices: Record
         </Table>
       </Section>
     </fieldset>
+  );
+}
+
+export function RoomsForm({ maxRooms, open, canEdit }: { maxRooms: number; open: number | null; canEdit: boolean }) {
+  return (
+    <SettingsForm k="rooms" canEdit={canEdit} title="Capacity" description="Each run holds one LiveKit room for its call. When this many are open, new runs wait in the queue until one frees up."
+      build={(f) => ({ maxRooms: num(f, 'maxRooms') })}>
+      <Row label="Rooms at the same time" htmlFor="mr" hint="Counts every room open on the LiveKit server, including any left behind, so the server is never overloaded. About 10 per CPU core is a safe start.">
+        <Input id="mr" name="maxRooms" type="number" min={1} max={500} defaultValue={maxRooms} className="max-w-40" />
+      </Row>
+      <Row label="Open now"><span className="text-sm tabular-nums">{open === null ? 'LiveKit not reachable' : `${open} of ${maxRooms}`}</span></Row>
+    </SettingsForm>
   );
 }
 

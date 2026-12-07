@@ -8,6 +8,8 @@ export const DEFAULTS = {
   workspace: { name: '', timezone: 'UTC' },
   run_defaults: { maxMinutes: 20, graceSeconds: 10, concurrency: 4, silenceSeconds: 3, retrySessionStart: true },
   retention: { recordingsDays: 30, dataDays: 365 },
+  /** LiveKit: how many rooms may be open at once. Each run holds one room for its call. */
+  rooms: { maxRooms: 10 },
   /** Sign-in rules. */
   security: { require2fa: false, sessionDays: 7, lockoutAttempts: 8, lockoutMinutes: 15 },
   /** When the judge's verdicts go to review, and what a regression compares against. */
@@ -36,7 +38,7 @@ export const workspaceTz = async () => {
 /** Bounds for numeric settings: [min, max]. Anything outside is clamped; unknown fields are dropped. */
 const BOUNDS: Record<string, [number, number]> = {
   maxMinutes: [1, 120], graceSeconds: [0, 120], concurrency: [1, 32], silenceSeconds: [1, 30],
-  recordingsDays: [1, 3650], dataDays: [1, 3650],
+  recordingsDays: [1, 3650], dataDays: [1, 3650], maxRooms: [1, 500],
   sessionDays: [1, 30], lockoutAttempts: [3, 50], lockoutMinutes: [1, 1440],
   reviewBelow: [0, 1], baselineDays: [1, 90], monthlyCapUsd: [0, 1_000_000],
 };

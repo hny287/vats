@@ -18,6 +18,8 @@ const svc = () => { const e = env(); return new RoomServiceClient(e.url.replace(
 export async function createRoom(name: string, maxMinutes: number) {
   await svc().createRoom({ name, emptyTimeout: 60, departureTimeout: 20, maxParticipants: 10, metadata: JSON.stringify({ maxMinutes }) });
 }
+/** Rooms open on the LiveKit server right now (ours, and any left behind). */
+export async function roomCount() { return (await svc().listRooms()).length; }
 export async function deleteRoom(name: string) { try { await svc().deleteRoom(name); } catch { /* already gone */ } }
 
 async function token(room: string, identity: string, publish: boolean) {

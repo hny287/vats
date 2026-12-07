@@ -11,6 +11,10 @@ import { fireDueSchedules } from './scheduler';
 import { judgeFromConfig } from './judge';
 import { checkAlerts, queueReviews } from './alerts';
 import { notify } from '@/lib/server/notify';
+import { writeSummary } from '@/lib/server/summary';
+import { setting } from '@/lib/server/settings';
+import { roomCount } from './room';
+import { runTalk } from './talk';
 
 /** Tell subscribers how a run ended, and about each regression it raised. */
 async function announce(runId: string, alerts: { title: string; detail: string; severity?: string }[]) {
@@ -42,8 +46,40 @@ async function claim(): Promise<string | null> {
   });
 }
 
+/**
+ * Settings → Room server → rooms at the same time. Counts the rooms LiveKit really has open (including any left
+ * behind) and runs already claimed but not yet in a room, whichever is higher. LiveKit unreachable: runs in progress.
+ */
+let roomWaitLogged = 0;
+async function roomsFree() {
+  const { maxRooms } = await setting('rooms');
+  const holding = Number((await db.selectFrom('runs').select((e) => e.fn.countAll<number>().as('n')).where('status', 'in', ['preparing', 'connecting', 'live']).executeTakeFirst())?.n ?? 0)
+    + Number((await db.selectFrom('talk_sessions').select((e) => e.fn.countAll<number>().as('n')).where('status', 'in', ['connecting', 'live']).executeTakeFirst())?.n ?? 0);
+  const open = await roomCount().catch(() => holding);
+  if (Math.max(open, holding) < maxRooms) return true;
+  if (Date.now() - roomWaitLogged > 60_000) { roomWaitLogged = Date.now(); console.log(`waiting for a LiveKit room: ${Math.max(open, holding)} of ${maxRooms} in use`); }
+  return false;
+}
+
+/** Talk sessions (agent page → Talk): each gets its own room, so they wait for a free one like runs do. */
+async function talks() {
+  while (await roomsFree()) {
+    const id = await db.transaction().execute(async (tx) => {
+      const r = await sql<{ id: string }>`select id from talk_sessions where status = 'queued' order by created_at for update skip locked limit 1`.execute(tx);
+      const row = r.rows[0];
+      if (row) await tx.updateTable('talk_sessions').set({ status: 'connecting' }).where('id', '=', row.id).execute();
+      return row?.id ?? null;
+    });
+    if (!id) return;
+    void runTalk(id).catch(async (e) => {
+      console.error(`[talk ${id.slice(0, 8)}] failed:`, e);
+      await db.updateTable('talk_sessions').set({ status: 'error', error: (e as Error).message.slice(0, 500), ended_at: new Date().toISOString() }).where('id', '=', id).execute().catch(() => {});
+    });
+  }
+}
+
 async function tick() {
-  while (active.size < (await limit())) {
+  while (active.size < (await limit()) && (await roomsFree())) {
     const id = await claim();
     if (!id) return;
     active.add(id);
@@ -54,6 +90,7 @@ async function tick() {
         const [alerts, reviews] = [await checkAlerts(id), await queueReviews(id)];
         if (alerts.length || reviews) console.log(`[run ${id.slice(0, 8)}] ${alerts.length} alert(s), ${reviews} judgment(s) sent for review`);
         await announce(id, alerts).catch((e) => console.error('notify failed', e));
+        await writeSummary(id).then((s) => s && console.log(`[run ${id.slice(0, 8)}] summary written (${s.inTok} + ${s.outTok} tokens)`)).catch((e) => console.error(`[run ${id.slice(0, 8)}] summary failed:`, (e as Error).message));
         // Cost last: platforms finalise it shortly after the call ends, so this may wait a little. Never blocks a run.
         void recordCost(id).then((c) => c && console.log(`[run ${id.slice(0, 8)}] cost $${c.total.toFixed(4)}${c.complete ? '' : ' (some parts have no price)'}`)).catch((e) => console.error('cost failed', e));
       } catch (e) {
@@ -87,6 +124,7 @@ async function rescores() {
     const newer = r ? await db.selectFrom('runs').select('id').where('target_id', '=', r.target_id).where('created_at', '>', r.created_at as never).executeTakeFirst() : null;
     if (r && !newer) await announce(req.run_id, await checkAlerts(req.run_id)).catch(() => {});
     await db.updateTable('run_rescores').set({ status: 'done', new_score: score, finished_at: new Date().toISOString() }).where('id', '=', req.id).execute();
+    await writeSummary(req.run_id).catch((e) => console.error(`[run ${req.run_id.slice(0, 8)}] summary failed:`, (e as Error).message));
     void recordCost(req.run_id, { attempts: 1 }).catch(() => {});
     console.log(`[run ${req.run_id.slice(0, 8)}] rescored: ${prev ?? '—'} → ${score ?? '—'}`);
   } catch (e) {
@@ -99,6 +137,7 @@ async function rescores() {
 await db.updateTable('runs').set({ status: 'error', error: 'The worker restarted while this run was in progress.', ended_at: new Date().toISOString() }).where('status', 'in', ['preparing', 'connecting', 'live', 'collecting', 'scoring']).execute();
 // Rescores interrupted by a restart are queued again (they only read stored data, so they can simply rerun).
 await db.updateTable('run_rescores').set({ status: 'queued' }).where('status', '=', 'running').execute();
+await db.updateTable('talk_sessions').set({ status: 'error', error: 'The worker restarted during this session.', ended_at: new Date().toISOString() }).where('status', 'in', ['connecting', 'live']).execute();
 console.log('vats worker ready');
 // Heartbeat for Settings → System: proves the worker is alive and says what it is doing.
 const startedAt = new Date().toISOString();
@@ -106,7 +145,7 @@ const beat = () => db.insertInto('settings').values({ key: 'worker_status', valu
   .onConflict((oc) => oc.column('key').doUpdateSet({ value: JSON.stringify({ at: new Date().toISOString(), startedAt, pid: process.pid, active: active.size, node: process.version }), updated_at: new Date().toISOString() }))
   .execute().catch((e) => console.error('heartbeat failed', e));
 void beat(); setInterval(beat, 10_000);
-setInterval(() => { void tick().catch((e) => console.error('tick failed', e)); void rescores().catch((e) => console.error('rescore tick failed', e)); }, 1500);
+setInterval(() => { void tick().catch((e) => console.error('tick failed', e)); void talks().catch((e) => console.error('talk tick failed', e)); void rescores().catch((e) => console.error('rescore tick failed', e)); }, 1500);
 // Scheduled runs: checked every 30 s.
 setInterval(() => { void fireDueSchedules().catch((e) => console.error('schedules failed', e)); }, 30_000);
 

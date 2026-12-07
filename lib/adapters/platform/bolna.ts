@@ -1,4 +1,5 @@
 import { wsSession } from './ws-session';
+import { resample } from '@/lib/engine/audio';
 import { http, type Creds, type PlatformAdapter, type RemoteAgent, type RemoteVoice, type TesterSpec, testerPrompt } from './types';
 import { modelFor } from '@/lib/tester-options';
 
@@ -63,17 +64,52 @@ export const bolna: PlatformAdapter = {
   async getAgent(c, id) { return toAgent(await http<BolnaAgent>('Bolna', `${BASE}/v2/agent/${encodeURIComponent(id)}`, { headers: auth(c) })); },
   async createTester(c, s) { const r = await http<BolnaAgent>('Bolna', `${BASE}/v2/agent`, { method: 'POST', headers: auth(c), json: testerBody(s) }); return toAgent({ ...r, agent_name: s.name }); },
   async updateTester(c, id, s) { await http('Bolna', `${BASE}/v2/agent/${encodeURIComponent(id)}`, { method: 'PUT', headers: auth(c), json: testerBody(s) }); return this.getAgent(c, id); },
+  /**
+   * Voice: Bolna's web-call WebSocket (/web-call/v1/{agent}). Not /chat/v1, which is text only: it answered our first
+   * run with its greeting as text and dropped our audio. Protocol (from Bolna's open-source server and web-call library):
+   *  1. send { type: 'init', meta_data: { context_data } }, wait for { type: 'ack' };
+   *  2. our audio: { type: 'audio', data: base64 PCM16 16 kHz };
+   *  3. its audio: { type: 'audio', data: base64 }, raw PCM16 24 kHz in the open-source server (or a WAV, handled too);
+   *  4. { type: 'mark', name } around each chunk: echo it back once that audio has played, or Bolna thinks it is still talking;
+   *  5. { type: 'clear' } = the caller interrupted; the call ends when Bolna closes the socket.
+   * Web calls use Bolna's default input/output whatever telephony the agent is set to (Plivo, Twilio, …).
+   */
   async openSession(c, i) {
     const wsBase = (c.wsBase || 'wss://api.bolna.ai').replace(/\/$/, '');
+    let playedUntil = 0, logged = false;
     return wsSession({
-      url: `${wsBase}/chat/v1/${encodeURIComponent(i.agent.remoteId)}`, headers: auth(c),
-      hello: i.briefing ? { type: 'context', data: { briefing: i.briefing, run_id: i.runId } } : undefined,
+      url: `${wsBase}/web-call/v1/${encodeURIComponent(i.agent.remoteId)}?${new URLSearchParams({ auth_token: c.apiKey ?? '', user_agent: 'web-call', enforce_streaming: 'true' })}`,
+      headers: auth(c), bye: null,
+      hello: { type: 'init', meta_data: { context_data: { ...(i.briefing ? { briefing: i.briefing } : {}), run_id: i.runId } } },
+      ready: (m) => m.type === 'ack',
       encodeOut: (f) => JSON.stringify({ type: 'audio', data: Buffer.from(f.buffer, f.byteOffset, f.byteLength).toString('base64') }),
       onJson: (m, emit) => {
-        if (m.type === 'audio' && typeof m.data === 'string') emit.audio(Buffer.from(m.data, 'base64'));
-        if (m.type === 'text' && typeof m.data === 'string') emit.transcript({ speaker: 'agent', text: m.data });
+        if (m.type === 'audio' && typeof m.data === 'string') {
+          const { pcm, rate, wav } = decodeAudio(Buffer.from(m.data, 'base64'));
+          if (!logged) { logged = true; console.log(`[bolna] web-call audio: ${wav ? 'WAV' : 'raw PCM16'} at ${rate} Hz`); }
+          const out = resample(pcm, rate);
+          emit.audio(Buffer.from(out.buffer, out.byteOffset, out.byteLength));
+          // When this chunk will have finished playing in the room (audio is played in real time).
+          playedUntil = Math.max(playedUntil, Date.now()) + (out.length / 16000) * 1000;
+        }
+        if (m.type === 'mark' && typeof m.name === 'string') { const name = m.name; setTimeout(() => emit.send({ type: 'mark', name }), Math.max(0, playedUntil - Date.now())); }
+        if (m.type === 'text' && typeof m.data === 'string' && !/^<(beginning|end)_of_stream>$/.test(m.data)) emit.transcript({ speaker: 'agent', text: m.data });
         if (m.type === 'close' || m.type === 'end') emit.end('agent ended');
       },
     });
   },
 };
+
+/** Bolna's audio chunk: a WAV (read its rate and data) or raw PCM16 at 24 kHz (Bolna's web-call TTS rate). */
+export function decodeAudio(b: Buffer): { pcm: Int16Array; rate: number; wav: boolean } {
+  if (b.length > 44 && b.toString('ascii', 0, 4) === 'RIFF') {
+    let off = 12, rate = 24000;
+    while (off + 8 <= b.length) {
+      const id = b.toString('ascii', off, off + 4), size = b.readUInt32LE(off + 4);
+      if (id === 'fmt ') rate = b.readUInt32LE(off + 12);
+      if (id === 'data') { const d = b.subarray(off + 8, Math.min(b.length, off + 8 + size)); return { pcm: new Int16Array(d.buffer.slice(d.byteOffset, d.byteOffset + (d.length - (d.length % 2)))), rate, wav: true }; }
+      off += 8 + size + (size % 2);
+    }
+  }
+  return { pcm: new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length - (b.length % 2)))), rate: 24000, wav: false };
+}
