@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/vats/page-header';
@@ -9,6 +10,7 @@ import { getSuite } from '@/lib/server/repo';
 
 
 export default async function SuitePage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePage('suite', 'read');
   const { id } = await params;
   const s = await getSuite(id);
   if (!s) notFound();

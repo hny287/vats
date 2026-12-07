@@ -1,18 +1,33 @@
 import 'server-only';
-import { cookies } from 'next/headers';
+import { headers } from 'next/headers';
+import { notFound, redirect } from 'next/navigation';
 import { db } from '@/lib/server/db';
-import { SESSION_COOKIE, verifySession } from '@/lib/auth-token';
+import { auth } from '@/lib/server/better-auth';
+import { BUILT_IN_ROLES, allows, clean, type Permissions, type Resource } from '@/lib/permissions';
 
 export { hashPassword, verifyPassword } from '@/lib/password';
 
-export type User = { id: string; email: string; name: string; role: 'admin' | 'member' };
+/** A role is a built-in name (admin, member, viewer) or the id of a role an admin made. */
+export type Role = string;
+export type User = { id: string; email: string; name: string; role: Role; roleName: string; permissions: Permissions; twoFactor: boolean };
 
+/** The permissions behind a role. Unknown roles get nothing. */
+export async function roleInfo(role: string): Promise<{ name: string; permissions: Permissions }> {
+  const builtIn = BUILT_IN_ROLES[role as keyof typeof BUILT_IN_ROLES];
+  if (builtIn) return { name: builtIn.label, permissions: builtIn.permissions };
+  const r = await db.selectFrom('roles').select(['name', 'permissions']).where('id', '=', role).executeTakeFirst();
+  return r ? { name: r.name, permissions: clean(r.permissions) } : { name: 'No role', permissions: {} };
+}
+
+/** The signed-in person (Better Auth session, checked against the database), with their role's permissions. */
 export async function currentUser(): Promise<User | null> {
-  const s = await verifySession((await cookies()).get(SESSION_COOKIE)?.value);
+  const s = await auth.api.getSession({ headers: await headers() }).catch(() => null);
   if (!s) return null;
-  const u = await db.selectFrom('users').select(['id', 'email', 'name', 'role', 'disabled', 'session_version']).where('id', '=', s.uid).executeTakeFirst();
-  if (!u || u.disabled || u.session_version !== s.version) return null;
-  return { id: u.id, email: u.email, name: u.name, role: u.role as User['role'] };
+  const u = s.user as typeof s.user & { role?: string; disabled?: boolean; twoFactorEnabled?: boolean };
+  if (u.disabled) return null;
+  const role = u.role ?? 'viewer';
+  const info = await roleInfo(role);
+  return { id: u.id, email: u.email, name: u.name, role, roleName: info.name, permissions: info.permissions, twoFactor: !!u.twoFactorEnabled };
 }
 
 export async function requireUser(): Promise<User> {
@@ -21,6 +36,23 @@ export async function requireUser(): Promise<User> {
   return u;
 }
 
+export const can = (u: Pick<User, 'permissions'> | null, resource: Resource, action: string) => allows(u?.permissions, resource, action);
+
+/** Throws unless the signed-in person's role allows `resource:action`. */
+export async function requirePermission(resource: Resource, action: string): Promise<User> {
+  const u = await requireUser();
+  if (!can(u, resource, action)) throw new Error(`Your role (${u.roleName}) can't do this: it needs "${resource}: ${action}". Ask an admin.`);
+  return u;
+}
+
 export async function hasUsers() {
   return !!(await db.selectFrom('users').select('id').limit(1).executeTakeFirst());
+}
+
+/** For pages: signed out → sign in; signed in without `resource:action` → 404 (we don't say what exists). */
+export async function requirePage(resource: Resource, action = 'read'): Promise<User> {
+  const u = await currentUser();
+  if (!u) redirect('/login');
+  if (!can(u, resource, action)) notFound();
+  return u;
 }

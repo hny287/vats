@@ -187,11 +187,11 @@ export async function listBatches() {
 
 export async function getSettings() {
   const rows = await db.selectFrom('settings').selectAll().execute();
-  const keys = await db.selectFrom('api_keys').select(['id', 'name', 'prefix', 'scope', 'created_at', 'last_used_at']).where('revoked_at', 'is', null).execute();
+  const keys = (await db.selectFrom('apikey').select(['id', 'name', 'start', 'permissions', 'createdAt', 'lastRequest', 'expiresAt', 'rateLimitEnabled', 'rateLimitMax']).orderBy('createdAt', 'desc').execute()).map((k) => ({ id: k.id, name: k.name ?? '', prefix: k.start ?? 'vats_live_', permissions: (() => { try { return JSON.parse(k.permissions ?? '{}') as Record<string, string[]>; } catch { return {}; } })(), created_at: k.createdAt, last_used_at: k.lastRequest, expiresAt: k.expiresAt ? new Date(k.expiresAt).toISOString() : null, perHour: k.rateLimitEnabled ? k.rateLimitMax : null }));
   const hooks = await db.selectFrom('webhooks').selectAll().execute();
   return {
     values: Object.fromEntries(rows.filter((r) => r.key !== 'notify' && r.key !== 'storage').map((r) => [r.key, obj(r.value)])) as Record<string, Record<string, unknown>>,
-    keys: keys.map((k) => ({ id: k.id, name: k.name, prefix: k.prefix, scope: k.scope, created: ago(k.created_at), lastUsed: ago(k.last_used_at) })),
+    keys: keys.map((k) => ({ id: k.id, name: k.name, prefix: k.prefix, permissions: k.permissions, created: ago(k.created_at), lastUsed: ago(k.last_used_at), expiresAt: k.expiresAt, perHour: k.perHour })),
     hooks: hooks.map((w) => ({ id: w.id, url: w.url, events: w.events, status: w.status, last: obj(w.last_delivery).at ? String(obj(w.last_delivery).at) : '—' })),
     storage: (() => { const st = (obj(rows.find((r) => r.key === 'storage')?.value) as { s3?: Record<string, string> }).s3 ?? {}; return { endpoint: st.endpoint ?? '', region: st.region ?? 'us-east-1', bucket: st.bucket ?? '', accessKeyId: st.accessKeyId ?? '', prefix: st.prefix ?? 'vats', secretSet: !!st.secretAccessKey }; })(),
     // Notify settings without secrets: only whether one is stored.
@@ -320,4 +320,32 @@ export async function listRescores(runId: string) {
     .select(['run_rescores.id', 'reason', 'status', 'prev_score', 'new_score', 'error', 'run_rescores.created_at', 'finished_at', 'u.name as by'])
     .where('run_id', '=', runId).orderBy('run_rescores.created_at', 'desc').execute();
   return rows.map((r) => ({ id: r.id, reason: r.reason, status: r.status, prev: r.prev_score, next: r.new_score, error: r.error, at: new Date(r.created_at).toISOString(), by: r.by ?? 'someone' }));
+}
+
+export async function listUsers() {
+  const rows = await db.selectFrom('users').select(['id', 'email', 'name', 'role', 'disabled', 'last_login_at', 'created_at', 'two_factor_enabled']).orderBy('created_at').execute();
+  return rows.map((u) => ({ id: u.id, email: u.email, name: u.name, role: u.role, disabled: u.disabled, lastLogin: u.last_login_at ? new Date(u.last_login_at).toISOString() : null, twoFactor: !!u.two_factor_enabled }));
+}
+
+/** Built-in roles first, then the ones admins made, each with how many people hold it. */
+export async function listRoles() {
+  const { BUILT_IN_ROLES } = await import('@/lib/permissions');
+  const [custom, counts] = await Promise.all([
+    db.selectFrom('roles').selectAll().orderBy('name').execute(),
+    db.selectFrom('users').select(['role', (e) => e.fn.countAll<number>().as('n')]).groupBy('role').execute(),
+  ]);
+  const people = (id: string) => Number(counts.find((c) => c.role === id)?.n ?? 0);
+  return [
+    ...Object.entries(BUILT_IN_ROLES).map(([id, r]) => ({ id, name: r.label, description: r.description, permissions: r.permissions as Record<string, string[]>, builtIn: true, people: people(id) })),
+    ...custom.map((r) => ({ id: r.id, name: r.name, description: r.description, permissions: r.permissions as Record<string, string[]>, builtIn: false, people: people(r.id) })),
+  ];
+}
+
+export async function listSchedules() {
+  const rows = await db.selectFrom('schedules').selectAll().orderBy('created_at').execute();
+  return rows.map((s) => ({
+    id: s.id, name: s.name, tester: s.tester_id, targets: s.target_ids, suite: s.suite_id, sheet: s.sheet_id, repeat: s.repeat, concurrency: s.concurrency,
+    every: s.every as 'hourly' | 'daily' | 'weekly', atMinute: s.at_minute, days: s.days, enabled: s.enabled,
+    nextRun: s.next_run_at ? new Date(s.next_run_at).toISOString() : null, lastRun: s.last_run_at ? new Date(s.last_run_at).toISOString() : null, lastBatch: s.last_batch_id,
+  }));
 }

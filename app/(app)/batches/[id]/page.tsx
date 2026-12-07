@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/vats/page-header';
@@ -13,6 +14,7 @@ import { getAgent, getSheet, getSuite, listAgents, listBatches, listRuns } from 
 export const dynamic = 'force-dynamic';
 
 export default async function BatchPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePage('batch', 'read');
   const { id } = await params;
   const [batches, ALL_RUNS, agents] = await Promise.all([listBatches(), listRuns(), listAgents()]);
   const b = batches.find((x) => x.id === id);

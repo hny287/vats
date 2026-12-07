@@ -1,13 +1,13 @@
 'use server';
 
 import { AccessToken } from 'livekit-server-sdk';
-import { requireUser } from '@/lib/server/auth';
+import { requirePermission } from '@/lib/server/auth';
 import { db } from '@/lib/server/db';
 
 /** A hidden, listen-only token for one live run's room. */
 export async function listenToken(runId: string): Promise<{ ok: true; url: string; token: string } | { ok: false; error: string }> {
   try {
-    const user = await requireUser();
+    const user = await requirePermission('run', 'listen');
     const run = await db.selectFrom('runs').select(['id', 'room', 'status']).where('id', '=', String(runId)).executeTakeFirst();
     if (!run) throw new Error('Run not found.');
     if (!['connecting', 'live'].includes(run.status)) throw new Error('This run is not live. Recordings are in the report once it ends.');

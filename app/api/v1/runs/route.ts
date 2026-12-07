@@ -7,7 +7,7 @@ export const maxDuration = 1800;
 
 /** List runs, newest first. ?limit=1..100 (default 20), ?status=done|stopped|error|queued|live… */
 export async function GET(req: Request) {
-  const auth = await apiKey(req, 'runs:read');
+  const auth = await apiKey(req, 'run', 'read');
   if (auth instanceof Response) return auth;
   const u = new URL(req.url);
   const limit = Math.min(100, Math.max(1, Number(u.searchParams.get('limit')) || 20));
@@ -23,7 +23,7 @@ export async function GET(req: Request) {
  * wait: true holds the request until the run finishes (up to 30 minutes), so a CI step can gate on the score.
  */
 export async function POST(req: Request) {
-  const auth = await apiKey(req, 'runs:write');
+  const auth = await apiKey(req, 'run', 'create');
   if (auth instanceof Response) return auth;
   const body = (await req.json().catch(() => null)) as { tester?: string; target?: string; suite?: string; sheet?: string; wait?: boolean } | null;
   if (!body) return Response.json({ error: 'Send JSON: { "tester", "target", "suite", "sheet", "wait"? }' }, { status: 400 });

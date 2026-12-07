@@ -1,14 +1,14 @@
 import { createReadStream, statSync } from 'node:fs';
 import path from 'node:path';
 import { Readable } from 'node:stream';
-import { currentUser } from '@/lib/server/auth';
+import { can, currentUser } from '@/lib/server/auth';
 import { presigned } from '@/lib/server/storage';
 
 export const dynamic = 'force-dynamic';
 const ROOT = path.join(process.cwd(), 'data', 'recordings');
 
 export async function GET(_: Request, { params }: { params: Promise<{ runId: string; side: string }> }) {
-  if (!(await currentUser())) return new Response('Not signed in.', { status: 401 });
+  if (!can(await currentUser(), 'run', 'read')) return new Response('Not signed in.', { status: 401 });
   const { runId, side } = await params;
   if (!/^[0-9a-f-]{8,64}$/i.test(runId) || !['tester', 'target', 'call'].includes(side)) return new Response('Not found.', { status: 404 });
   const file = path.join(ROOT, runId, `${side}.wav`);

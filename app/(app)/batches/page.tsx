@@ -1,8 +1,11 @@
+import { requirePage } from '@/lib/server/auth';
 import { BatchesView } from '@/components/vats/batches-view';
-import { listBatches } from '@/lib/server/repo';
+import { listBatches, listSchedules } from '@/lib/server/repo';
 
 export const dynamic = 'force-dynamic';
 
 export default async function BatchesPage() {
-  return <BatchesView batches={await listBatches()} />;
+  await requirePage('batch', 'read');
+  const [batches, schedules] = await Promise.all([listBatches(), listSchedules()]);
+  return <BatchesView batches={batches} schedules={schedules} />;
 }

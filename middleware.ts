@@ -1,12 +1,13 @@
 import { NextResponse, type NextRequest } from 'next/server';
-import { SESSION_COOKIE, verifySession } from '@/lib/auth-token';
+import { getSessionCookie } from 'better-auth/cookies';
 
-const PUBLIC = ['/login', '/welcome', '/product', '/use-cases', '/integrations', '/docs', '/security', '/faq', '/api/health', '/api/markers', '/api/v1'];  // /api/v1 checks its own API keys
+const PUBLIC = ['/login', '/welcome', '/product', '/use-cases', '/integrations', '/docs', '/security', '/faq', '/api/health', '/api/markers', '/api/v1', '/api/auth', '/forgot-password', '/reset-password'];  // /api/v1 checks its own API keys; /api/auth is Better Auth (sign-in callbacks, reset links)
 
 export async function middleware(req: NextRequest) {
   const { pathname, search } = req.nextUrl;
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next();
-  if (await verifySession(req.cookies.get(SESSION_COOKIE)?.value)) return NextResponse.next();
+  // Optimistic: a Better Auth session cookie is present. Pages and actions check the session for real (lib/server/auth.ts).
+  if (getSessionCookie(req, { cookiePrefix: 'vats' })) return NextResponse.next();
   // signed out at '/': the (app) layout shows the homepage. Not a rewrite: behind nginx (X-Forwarded-Proto https) Next proxies rewrites to itself over TLS and 500s.
   if (pathname === '/') { const headers = new Headers(req.headers); headers.set('x-vats-home', '1'); return NextResponse.next({ request: { headers } }); }
   if (pathname.startsWith('/api/')) return NextResponse.json({ error: 'Not signed in.' }, { status: 401 });

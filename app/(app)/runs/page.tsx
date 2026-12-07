@@ -3,7 +3,10 @@
 import { useMemo, useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
-import { Download, Play, Search, Waypoints } from 'lucide-react';
+import { Download, Play, Search, Trash2, Waypoints } from 'lucide-react';
+import { toast } from 'sonner';
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from '@/components/ui/dialog';
+import { deleteRuns } from '@/lib/server/actions';
 import { PageHeader } from '@/components/vats/page-header';
 import { PlatformBadge, StatusBadge } from '@/components/vats/bits';
 import { cn } from '@/lib/utils';
@@ -30,7 +33,9 @@ export default function RunsPage() {
     (!q || `${r.id} ${agent(r.tester).name} ${agent(r.target).name} ${suite(r.suite).name}`.toLowerCase().includes(q.toLowerCase()))), [q, status, target, ALL_RUNS, agent, suite]);
   const pages = Math.max(1, Math.ceil(rows.length / PAGE));
   const view = rows.slice(page * PAGE, page * PAGE + PAGE);
-  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p.slice(-1), id]));
+  const toggle = (id: string) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const comparable = picked.length === 2 && picked.every((id) => ALL_RUNS.find((r) => r.id === id)?.score !== undefined);
+  const [confirmDel, setConfirmDel] = useState(false), [deleting, setDeleting] = useState(false);
 
   const LIVE = ['queued', 'preparing', 'connecting', 'live', 'collecting', 'scoring'];
   const count = (st: string) => ALL_RUNS.filter((r) => (st === 'live' ? LIVE.includes(r.status) : r.status === st)).length;
@@ -78,7 +83,21 @@ export default function RunsPage() {
             <SelectTrigger className="w-52"><SelectValue /></SelectTrigger>
             <SelectContent><SelectItem value="all">All targets</SelectItem>{AGENTS.filter((a) => a.role === 'target').map((a) => <SelectItem key={a.id} value={a.id}>{a.name}</SelectItem>)}</SelectContent>
           </Select>
-          <Button className="ml-auto" variant={picked.length === 2 ? 'default' : 'outline'} disabled={picked.length !== 2} onClick={() => router.push(`/compare?a=${picked[0]}&b=${picked[1]}`)}><Waypoints /> Compare {picked.length}/2</Button>
+          {picked.length > 0 && <Button className="ml-auto" variant="ghost" onClick={() => setPicked([])}>Clear {picked.length}</Button>}
+          {picked.length > 0 && (
+            <Dialog open={confirmDel} onOpenChange={setConfirmDel}>
+              <DialogTrigger asChild><Button variant="outline"><Trash2 /> Delete {picked.length}</Button></DialogTrigger>
+              <DialogContent className="sm:max-w-md">
+                <DialogHeader><DialogTitle>Delete {picked.length} run{picked.length === 1 ? '' : 's'}?</DialogTitle><DialogDescription>Their recordings, transcripts and scores are deleted too. Runs still in progress are kept. This cannot be undone.</DialogDescription></DialogHeader>
+                <DialogFooter><Button variant="outline" onClick={() => setConfirmDel(false)}>Cancel</Button><Button variant="destructive" disabled={deleting} onClick={async () => {
+                  setDeleting(true); const r = await deleteRuns(picked); setDeleting(false);
+                  if (!r.ok) { toast.error(r.error); return; }
+                  toast.success(r.data ?? 'Deleted'); setPicked([]); setConfirmDel(false); router.refresh();
+                }}>{deleting ? 'Deleting…' : 'Delete'}</Button></DialogFooter>
+              </DialogContent>
+            </Dialog>
+          )}
+          <Button className={picked.length ? '' : 'ml-auto'} variant={comparable ? 'default' : 'outline'} disabled={!comparable} title={picked.length === 2 && !comparable ? 'Both runs need a score to compare' : undefined} onClick={() => router.push(`/compare?a=${picked[0]}&b=${picked[1]}`)}><Waypoints /> Compare{picked.length === 2 ? '' : ` ${Math.min(picked.length, 2)}/2`}</Button>
         </div>
 
         <Card className="py-0">
@@ -95,7 +114,7 @@ export default function RunsPage() {
                 const t = agent(r.tester); const g = agent(r.target);
                 return (
                   <TableRow key={r.id} data-state={picked.includes(r.id) ? 'selected' : undefined} className="cursor-pointer" onClick={() => router.push(`/runs/${r.id}`)}>
-                    <TableCell onClick={(e) => e.stopPropagation()}><Checkbox aria-label={`Select run ${r.id}`} checked={picked.includes(r.id)} onCheckedChange={() => toggle(r.id)} disabled={r.score === undefined} /></TableCell>
+                    <TableCell onClick={(e) => e.stopPropagation()}><Checkbox aria-label={`Select run ${r.id}`} checked={picked.includes(r.id)} onCheckedChange={() => toggle(r.id)} /></TableCell>
                     <TableCell>
                       <div className="flex flex-wrap items-center gap-1.5 font-medium"><span className="text-tester">{t.name}</span><span className="text-muted-foreground">→</span><span className="text-target">{g.name}</span></div>
                       <div className="mt-1 flex items-center gap-1.5 text-xs text-muted-foreground"><span className="font-mono">{r.id.slice(0, 8)}</span><PlatformBadge id={t.platform} /><PlatformBadge id={g.platform} /><span className="font-mono">{r.version}</span></div>

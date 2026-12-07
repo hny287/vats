@@ -27,6 +27,22 @@ export type Numeric = ColumnType<string, number | string, number | string>;
 
 export type Timestamp = ColumnType<Date, Date | string, Date | string>;
 
+export interface Account {
+  accessToken: string | null;
+  accessTokenExpiresAt: Timestamp | null;
+  accountId: string;
+  createdAt: Generated<Timestamp>;
+  id: string;
+  idToken: string | null;
+  password: string | null;
+  providerId: string;
+  refreshToken: string | null;
+  refreshTokenExpiresAt: Timestamp | null;
+  scope: string | null;
+  updatedAt: Timestamp;
+  userId: string;
+}
+
 export interface Agents {
   config: Generated<Json>;
   connection_id: string | null;
@@ -95,6 +111,31 @@ export interface ApiCalls {
   status: number | null;
 }
 
+export interface Apikey {
+  configId: string;
+  createdAt: Timestamp;
+  enabled: boolean | null;
+  expiresAt: Timestamp | null;
+  id: string;
+  key: string;
+  lastRefillAt: Timestamp | null;
+  lastRequest: Timestamp | null;
+  metadata: string | null;
+  name: string | null;
+  permissions: string | null;
+  prefix: string | null;
+  rateLimitEnabled: boolean | null;
+  rateLimitMax: number | null;
+  rateLimitTimeWindow: number | null;
+  referenceId: string;
+  refillAmount: number | null;
+  refillInterval: number | null;
+  remaining: number | null;
+  requestCount: number | null;
+  start: string | null;
+  updatedAt: Timestamp;
+}
+
 export interface ApiKeys {
   created_at: Generated<Timestamp>;
   hash: string;
@@ -104,6 +145,12 @@ export interface ApiKeys {
   prefix: string;
   revoked_at: Timestamp | null;
   scope: string;
+}
+
+export interface AuthThrottle {
+  count: Generated<number>;
+  key: string;
+  until: Timestamp;
 }
 
 export interface Batches {
@@ -208,6 +255,14 @@ export interface Reviews {
   why: Generated<string>;
 }
 
+export interface Roles {
+  created_at: Generated<Timestamp>;
+  description: Generated<string>;
+  id: string;
+  name: string;
+  permissions: Generated<Json>;
+}
+
 export interface RunEvents {
   at_ms: number;
   id: Generated<Int8>;
@@ -266,6 +321,26 @@ export interface RunSessions {
   transport: string | null;
 }
 
+export interface Schedules {
+  at_minute: Generated<number>;
+  concurrency: Generated<number>;
+  created_at: Generated<Timestamp>;
+  created_by: string | null;
+  days: Generated<number[]>;
+  enabled: Generated<boolean>;
+  every: string;
+  id: Generated<string>;
+  last_batch_id: string | null;
+  last_run_at: Timestamp | null;
+  name: string;
+  next_run_at: Timestamp | null;
+  repeat: Generated<number>;
+  sheet_id: string;
+  suite_id: string;
+  target_ids: string[];
+  tester_id: string;
+}
+
 export interface Scores {
   case_key: string | null;
   confidence: Numeric | null;
@@ -290,6 +365,17 @@ export interface ScoringSheets {
   transcript: Generated<string>;
   updated_at: Generated<Timestamp>;
   use_target_config: Generated<boolean>;
+}
+
+export interface Session {
+  createdAt: Generated<Timestamp>;
+  expiresAt: Timestamp;
+  id: string;
+  ipAddress: string | null;
+  token: string;
+  updatedAt: Timestamp;
+  userAgent: string | null;
+  userId: string;
 }
 
 export interface Settings {
@@ -321,16 +407,39 @@ export interface Turns {
   words: Generated<number>;
 }
 
+export interface TwoFactor {
+  backupCodes: string;
+  failedVerificationCount: number | null;
+  id: string;
+  lockedUntil: Timestamp | null;
+  secret: string;
+  userId: string;
+  verified: boolean | null;
+}
+
 export interface Users {
   created_at: Generated<Timestamp>;
   disabled: Generated<boolean>;
   email: string;
+  email_verified: Generated<boolean>;
   id: Generated<string>;
+  image: string | null;
   last_login_at: Timestamp | null;
   name: string;
-  password_hash: string;
+  password_hash: string | null;
   role: Generated<string>;
   session_version: Generated<number>;
+  two_factor_enabled: Generated<boolean | null>;
+  updated_at: Generated<Timestamp>;
+}
+
+export interface Verification {
+  createdAt: Generated<Timestamp>;
+  expiresAt: Timestamp;
+  id: string;
+  identifier: string;
+  updatedAt: Generated<Timestamp>;
+  value: string;
 }
 
 export interface Webhooks {
@@ -344,12 +453,15 @@ export interface Webhooks {
 }
 
 export interface DB {
+  account: Account;
   agent_versions: AgentVersions;
   agents: Agents;
   alert_rules: AlertRules;
   alerts: Alerts;
   api_calls: ApiCalls;
   api_keys: ApiKeys;
+  apikey: Apikey;
+  auth_throttle: AuthThrottle;
   batches: Batches;
   case_segments: CaseSegments;
   cases: Cases;
@@ -358,15 +470,20 @@ export interface DB {
   model_configs: ModelConfigs;
   platform_connections: PlatformConnections;
   reviews: Reviews;
+  roles: Roles;
   run_events: RunEvents;
   run_rescores: RunRescores;
   run_sessions: RunSessions;
   runs: Runs;
+  schedules: Schedules;
   scores: Scores;
   scoring_sheets: ScoringSheets;
+  session: Session;
   settings: Settings;
   suites: Suites;
   turns: Turns;
+  twoFactor: TwoFactor;
   users: Users;
+  verification: Verification;
   webhooks: Webhooks;
 }

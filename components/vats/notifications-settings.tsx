@@ -3,7 +3,7 @@
 import { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { toast } from 'sonner';
-import { Copy, Plus, Send, Trash2 } from 'lucide-react';
+import { Copy, Pencil, Plus, Send, Trash2 } from 'lucide-react';
 import { ConnStatus } from '@/components/vats/bits';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,7 @@ import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, D
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@/components/ui/table';
-import { addWebhook, clearSlack, deleteWebhook, saveNotify, testNotifications } from '@/lib/server/actions';
+import { addWebhook, clearSlack, deleteWebhook, saveNotify, testNotifications, updateWebhook } from '@/lib/server/actions';
 
 const EVENTS = [['run.finished', 'Run finished'], ['run.failed', 'Run failed'], ['regression.opened', 'Regression opened']] as const;
 type Hook = { id: string; url: string; events: string[]; status: string; last: string };
@@ -31,15 +31,16 @@ function EventPicks({ value, onChange }: { value: string[]; onChange: (v: string
   );
 }
 
-function AddWebhook() {
+/** Adds a webhook, or with `hook` edits one (URL and events; the signing secret stays). */
+function AddWebhook({ hook }: { hook?: Hook }) {
   const router = useRouter();
-  const [open, setOpen] = useState(false), [url, setUrl] = useState(''), [events, setEvents] = useState<string[]>(['run.finished', 'run.failed', 'regression.opened']);
+  const [open, setOpen] = useState(false), [url, setUrl] = useState(hook?.url ?? ''), [events, setEvents] = useState<string[]>(hook?.events ?? ['run.finished', 'run.failed', 'regression.opened']);
   const [secret, setSecret] = useState(''), [busy, setBusy] = useState(false);
   return (
-    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setSecret(''); setUrl(''); } }}>
-      <DialogTrigger asChild><Button variant="outline" className="justify-self-start"><Plus /> Add webhook</Button></DialogTrigger>
+    <Dialog open={open} onOpenChange={(o) => { setOpen(o); if (!o) { setSecret(''); if (!hook) setUrl(''); } }}>
+      <DialogTrigger asChild>{hook ? <Button size="icon-sm" variant="ghost" aria-label={`Edit webhook ${hook.url}`}><Pencil /></Button> : <Button variant="outline" className="justify-self-start"><Plus /> Add webhook</Button>}</DialogTrigger>
       <DialogContent className="sm:max-w-lg">
-        <DialogHeader><DialogTitle>Add a webhook</DialogTitle><DialogDescription>VATS POSTs JSON to this URL for the events you pick, signed with a secret so you can check it came from VATS.</DialogDescription></DialogHeader>
+        <DialogHeader><DialogTitle>{hook ? 'Edit webhook' : 'Add a webhook'}</DialogTitle><DialogDescription>VATS POSTs JSON to this URL for the events you pick, signed with a secret so you can check it came from VATS.</DialogDescription></DialogHeader>
         {secret ? (
           <div className="grid gap-2 text-sm">
             <span>Copy the signing secret now. It won&apos;t be shown again.</span>
@@ -55,10 +56,12 @@ function AddWebhook() {
         )}
         <DialogFooter>
           {secret ? <Button onClick={() => setOpen(false)}>Done</Button> : <Button disabled={busy || !url.trim() || !events.length} onClick={async () => {
-            setBusy(true); const r = await addWebhook({ url, events }); setBusy(false);
+            setBusy(true);
+            if (hook) { const r = await updateWebhook({ id: hook.id, url, events }); setBusy(false); if (!r.ok) { toast.error(r.error); return; } toast.success('Webhook saved'); setOpen(false); router.refresh(); return; }
+            const r = await addWebhook({ url, events }); setBusy(false);
             if (!r.ok) { toast.error(r.error); return; }
             setSecret(String(r.data)); router.refresh();
-          }}>{busy ? 'Adding…' : 'Add webhook'}</Button>}
+          }}>{busy ? 'Saving…' : hook ? 'Save' : 'Add webhook'}</Button>}
         </DialogFooter>
       </DialogContent>
     </Dialog>
@@ -90,7 +93,7 @@ export function NotificationsSettings({ hooks, notify }: { hooks: Hook[]; notify
                 <TableCell><div className="flex flex-wrap gap-1">{w.events.map((e) => <Badge key={e} variant="secondary">{e}</Badge>)}</div></TableCell>
                 <TableCell><ConnStatus status={w.status === 'ok' ? 'ok' : w.status === 'error' ? 'error' : 'untested'} /></TableCell>
                 <TableCell className="text-xs text-muted-foreground">{w.last === '—' ? '—' : new Date(w.last).toLocaleString()}</TableCell>
-                <TableCell className="text-right"><Button size="icon-sm" variant="ghost" aria-label={`Remove webhook ${w.url}`} onClick={async () => { const r = await deleteWebhook(w.id); if (!r.ok) toast.error(r.error); else { toast('Webhook removed'); router.refresh(); } }}><Trash2 /></Button></TableCell>
+                <TableCell className="text-right whitespace-nowrap"><AddWebhook hook={w} /><Button size="icon-sm" variant="ghost" aria-label={`Remove webhook ${w.url}`} onClick={async () => { const r = await deleteWebhook(w.id); if (!r.ok) toast.error(r.error); else { toast('Webhook removed'); router.refresh(); } }}><Trash2 /></Button></TableCell>
               </TableRow>
             ))}
           </TableBody>

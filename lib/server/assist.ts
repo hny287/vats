@@ -1,13 +1,13 @@
 'use server';
 
-import { requireUser } from '@/lib/server/auth';
+import { requirePermission } from '@/lib/server/auth';
 import { db } from '@/lib/server/db';
 import { buildModel, pickLlm } from '@/lib/server/llm';
 import { designSheet, designSuite, designTester, type TesterDraft } from '@/lib/server/assist-core';
 
 export async function draftTester(input: { description: string; platform: string }): Promise<{ ok: true; draft: TesterDraft; model: string } | { ok: false; error: string }> {
   try {
-    await requireUser();
+    await requirePermission('ai', 'draft'); // drafts spend tokens on the scorer LLM
     const description = String(input.description ?? '').trim();
     if (description.length < 10) throw new Error('Describe the caller in a sentence or two.');
     if (description.length > 2000) throw new Error('Keep the description under 2,000 characters.');
@@ -21,7 +21,7 @@ export async function draftTester(input: { description: string; platform: string
 
 export async function draftSuite(input: { description: string; count?: number; targetId?: string; existing?: string[] }): Promise<{ ok: true; data: Awaited<ReturnType<typeof designSuite>>; model: string } | { ok: false; error: string }> {
   try {
-    await requireUser();
+    await requirePermission('ai', 'draft'); // drafts spend tokens on the scorer LLM
     const description = String(input.description ?? '').trim();
     if (description.length < 10) throw new Error('Describe what the suite should test in a sentence or two.');
     if (description.length > 4000) throw new Error('Keep the description under 4,000 characters.');
@@ -40,7 +40,7 @@ export async function draftSuite(input: { description: string; count?: number; t
 
 export async function draftSheet(input: { description: string; targetId?: string }): Promise<{ ok: true; data: Awaited<ReturnType<typeof designSheet>>; model: string } | { ok: false; error: string }> {
   try {
-    await requireUser();
+    await requirePermission('ai', 'draft'); // drafts spend tokens on the scorer LLM
     const description = String(input.description ?? '').trim();
     if (description.length < 10) throw new Error('Describe what the sheet should score in a sentence or two.');
     if (description.length > 4000) throw new Error('Keep the description under 4,000 characters.');

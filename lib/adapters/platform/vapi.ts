@@ -108,10 +108,20 @@ export const vapi: PlatformAdapter = {
     });
     const url = call.transport?.websocketCallUrl;
     // Closing our socket does not end a Vapi call (it waits for its silence timeout, billed). Hang up explicitly.
-    const hangUp = async () => { if (call.monitor?.controlUrl) await fetch(call.monitor.controlUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'end-call' }), signal: AbortSignal.timeout(5000) }).catch(() => {}); };
+    // Report what Vapi answers instead of swallowing it: a stopped run once left both calls open until Vapi's silence
+    // timeout (~37 s, billed) although the control URL was there. If the control route fails, the session also says
+    // end-call over its own socket (see the session's bye below).
+    const hangUp = async () => {
+      if (!call.monitor?.controlUrl) { console.warn(`[vapi ${call.id}] no controlUrl: cannot hang up explicitly`); return; }
+      try {
+        const r = await fetch(call.monitor.controlUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'end-call' }), signal: AbortSignal.timeout(5000) });
+        if (!r.ok) console.warn(`[vapi ${call.id}] end-call via controlUrl: ${r.status} ${(await r.text()).slice(0, 200)}`);
+        else console.log(`[vapi ${call.id}] end-call via controlUrl: ${r.status}`);
+      } catch (e) { console.warn(`[vapi ${call.id}] end-call via controlUrl failed: ${(e as Error).message}`); }
+    };
     if (!url) { await hangUp(); throw new Error('Vapi did not return a websocketCallUrl for the call.'); }
     const session = await wsSession({
-      url, remoteSessionId: call.id,
+      url, remoteSessionId: call.id, bye: { type: 'end-call' },
       onJson: (m, emit) => {
         if (m.type === 'transcript' && m.transcriptType === 'final' && typeof m.transcript === 'string') emit.transcript({ speaker: m.role === 'user' ? 'user' : 'agent', text: m.transcript });
         if (m.type === 'status-update' && m.status === 'ended') emit.end(String(m.endedReason ?? 'call ended'));
@@ -121,6 +131,10 @@ export const vapi: PlatformAdapter = {
     const close = session.close.bind(session);
     session.close = async () => { await hangUp(); await close(); };
     return session;
+  },
+  async callCost(c, callId) {
+    const r = await http<{ cost?: number; endedAt?: string }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
+    return r.endedAt && typeof r.cost === 'number' ? r.cost : null;
   },
   async fetchTranscript(c, callId) {
     const call = await http<{ artifact?: { messages?: { role: string; message?: string; secondsFromStart?: number }[] } }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });

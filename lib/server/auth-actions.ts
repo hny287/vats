@@ -1,48 +1,66 @@
 'use server';
 
-import { cookies, headers } from 'next/headers';
+import { headers } from 'next/headers';
 import { redirect } from 'next/navigation';
 import { sql } from 'kysely';
+import QRCode from 'qrcode';
 import { db } from '@/lib/server/db';
-import { hasUsers, hashPassword, requireUser, verifyPassword } from '@/lib/server/auth';
-import { SESSION_COOKIE, SESSION_DAYS, signSession } from '@/lib/auth-token';
+import { auth } from '@/lib/server/better-auth';
+import { hasUsers, requireUser } from '@/lib/server/auth';
 
-// ponytail: in-memory limiter, per process. Move to the database if the app ever runs on more than one process.
-const attempts = new Map<string, { n: number; until: number }>();
-const LIMIT = 8, WINDOW = 15 * 60_000;
-function limited(key: string) {
-  const a = attempts.get(key);
-  if (a && a.until > Date.now() && a.n >= LIMIT) return true;
-  return false;
-}
-function fail(key: string) {
-  const a = attempts.get(key);
-  attempts.set(key, a && a.until > Date.now() ? { n: a.n + 1, until: a.until } : { n: 1, until: Date.now() + WINDOW });
-}
-
-async function startSession(uid: string, version: number) {
-  const h = await headers();
-  const secure = h.get('x-forwarded-proto') === 'https';
-  (await cookies()).set(SESSION_COOKIE, await signSession(uid, version), { httpOnly: true, sameSite: 'lax', secure, path: '/', maxAge: SESSION_DAYS * 86400 });
-  await db.updateTable('users').set({ last_login_at: new Date().toISOString() }).where('id', '=', uid).execute();
-}
 const safeNext = (n: unknown) => (typeof n === 'string' && n.startsWith('/') && !n.startsWith('//') ? n : '/');
+const msg = (e: unknown) => ((e as { body?: { message?: string } })?.body?.message ?? (e as Error)?.message ?? 'Something went wrong.');
 
-export async function login(_: unknown, form: FormData): Promise<{ error: string }> {
+/** Failed sign-ins per address + email, kept in the database so restarts don't reset them. */
+const LIMIT = 8, WINDOW_MIN = 15;
+async function throttled(key: string) {
+  const r = await db.selectFrom('auth_throttle').select(['count', 'until']).where('key', '=', key).executeTakeFirst();
+  return !!r && new Date(r.until) > new Date() && r.count >= LIMIT;
+}
+async function failed(key: string) {
+  await sql`insert into auth_throttle (key, count, until) values (${key}, 1, now() + make_interval(mins => ${WINDOW_MIN}))
+            on conflict (key) do update set count = case when auth_throttle.until > now() then auth_throttle.count + 1 else 1 end,
+                                            until = case when auth_throttle.until > now() then auth_throttle.until else now() + make_interval(mins => ${WINDOW_MIN}) end`.execute(db);
+}
+const throttleKey = async (email: string) => `${(await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'local'}|${email}`;
+
+export type LoginState = { error?: string; twoFactor?: boolean; next?: string };
+
+export async function login(_: LoginState | undefined, form: FormData): Promise<LoginState> {
   const email = String(form.get('email') ?? '').trim().toLowerCase();
   const password = String(form.get('password') ?? '');
-  const ip = (await headers()).get('x-forwarded-for')?.split(',')[0]?.trim() || 'local';
-  const key = `${ip}|${email}`;
-  if (limited(key)) return { error: 'Too many attempts. Try again in 15 minutes.' };
+  const next = safeNext(form.get('next'));
   if (!email || !password) return { error: 'Enter your email and password.' };
-  const u = await db.selectFrom('users').select(['id', 'password_hash', 'disabled', 'session_version']).where(sql`lower(email)`, '=', email).executeTakeFirst();
-  const ok = u && !u.disabled && (await verifyPassword(u.password_hash, password));
-  if (!ok) { fail(key); return { error: 'Email or password is wrong.' }; }
-  attempts.delete(key);
-  await startSession(u.id, u.session_version);
-  redirect(safeNext(form.get('next')));
+  const key = await throttleKey(email);
+  if (await throttled(key)) return { error: 'Too many attempts. Try again in 15 minutes.' };
+  let r: unknown;
+  try { r = await auth.api.signInEmail({ body: { email, password }, headers: await headers() }); }
+  catch (e) {
+    await failed(key);
+    const m = msg(e);
+    return { error: /disabled/i.test(m) ? m : 'Email or password is wrong.' };
+  }
+  await db.deleteFrom('auth_throttle').where('key', '=', key).execute();
+  // Two-factor on: Better Auth set a short-lived 2FA cookie; the form asks for the code next.
+  if (r && typeof r === 'object' && 'twoFactorRedirect' in r) return { twoFactor: true, next };
+  redirect(next);
 }
 
+export async function verifyTwoFactor(_: LoginState | undefined, form: FormData): Promise<LoginState> {
+  const code = String(form.get('code') ?? '').replace(/\s+/g, '');
+  const next = safeNext(form.get('next'));
+  const trustDevice = form.get('trust') === 'on';
+  if (!code) return { twoFactor: true, next, error: 'Enter the code.' };
+  try {
+    if (/^\d{6}$/.test(code)) await auth.api.verifyTOTP({ body: { code, trustDevice }, headers: await headers() });
+    else await auth.api.verifyBackupCode({ body: { code, trustDevice }, headers: await headers() });
+  } catch (e) {
+    return { twoFactor: true, next, error: /expired|invalid two factor cookie/i.test(msg(e)) ? 'That took too long. Sign in again.' : 'That code is not right.' };
+  }
+  redirect(next);
+}
+
+/** The very first account on a fresh install (no one exists yet). After that, people are added in Settings → Team. */
 export async function setupAdmin(_: unknown, form: FormData): Promise<{ error: string }> {
   if (await hasUsers()) return { error: 'An admin already exists. Sign in instead.' };
   const name = String(form.get('name') ?? '').trim();
@@ -51,30 +69,66 @@ export async function setupAdmin(_: unknown, form: FormData): Promise<{ error: s
   if (!name || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Enter your name and a valid email.' };
   if (password.length < 12) return { error: 'Use at least 12 characters for the password.' };
   if (password !== String(form.get('confirm') ?? '')) return { error: 'The passwords do not match.' };
-  const u = await db.insertInto('users').values({ name, email, password_hash: await hashPassword(password), role: 'admin' }).returning(['id', 'session_version']).executeTakeFirstOrThrow();
-  await startSession(u.id, u.session_version);
+  const ctx = await auth.$context;
+  const u = await ctx.internalAdapter.createUser({ email, name, emailVerified: true, role: 'admin' } as never, { method: 'admin' });
+  await ctx.internalAdapter.linkAccount({ userId: u.id, providerId: 'credential', accountId: u.id, password: await ctx.password.hash(password) });
+  await auth.api.signInEmail({ body: { email, password }, headers: await headers() });
   redirect('/');
 }
 
 export async function logout() {
-  (await cookies()).delete(SESSION_COOKIE);
+  await auth.api.signOut({ headers: await headers() }).catch(() => {});
   redirect('/login');
 }
 
 export async function logoutEverywhere() {
-  const u = await requireUser();
-  await db.updateTable('users').set({ session_version: sql`session_version + 1` }).where('id', '=', u.id).execute();
-  (await cookies()).delete(SESSION_COOKIE);
+  await requireUser();
+  await auth.api.revokeSessions({ headers: await headers() }).catch(() => {});
   redirect('/login');
 }
 
 export async function changePassword(_: unknown, form: FormData): Promise<{ error?: string; ok?: boolean }> {
-  const me = await requireUser();
+  await requireUser();
   const cur = String(form.get('current') ?? ''), next = String(form.get('next') ?? '');
-  const u = await db.selectFrom('users').select(['password_hash']).where('id', '=', me.id).executeTakeFirstOrThrow();
-  if (!(await verifyPassword(u.password_hash, cur))) return { error: 'Current password is wrong.' };
   if (next.length < 12) return { error: 'Use at least 12 characters.' };
-  const r = await db.updateTable('users').set({ password_hash: await hashPassword(next), session_version: sql`session_version + 1` }).where('id', '=', me.id).returning('session_version').executeTakeFirstOrThrow();
-  await startSession(me.id, r.session_version);
+  try { await auth.api.changePassword({ body: { currentPassword: cur, newPassword: next, revokeOtherSessions: true }, headers: await headers() }); }
+  catch (e) { return { error: /password/i.test(msg(e)) ? 'Current password is wrong.' : msg(e) }; }
   return { ok: true };
+}
+
+/** Always answers the same way, so it can't be used to find out who has an account. */
+export async function requestReset(_: unknown, form: FormData): Promise<{ sent?: boolean; error?: string }> {
+  const email = String(form.get('email') ?? '').trim().toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return { error: 'Enter your email.' };
+  const key = await throttleKey(`reset:${email}`);
+  if (await throttled(key)) return { sent: true };
+  await failed(key); // counts requests, so one address can't be flooded with emails
+  await auth.api.requestPasswordReset({ body: { email, redirectTo: '/reset-password' } }).catch(() => {});
+  return { sent: true };
+}
+
+export async function resetPassword(_: unknown, form: FormData): Promise<{ error?: string }> {
+  const token = String(form.get('token') ?? ''), password = String(form.get('password') ?? '');
+  if (password.length < 12) return { error: 'Use at least 12 characters.' };
+  if (password !== String(form.get('confirm') ?? '')) return { error: 'The passwords do not match.' };
+  try { await auth.api.resetPassword({ body: { newPassword: password, token } }); }
+  catch { return { error: 'This reset link is invalid or has expired. Ask for a new one.' }; }
+  redirect('/login?reset=1');
+}
+
+/* Two-factor setup (Settings → Account and security) */
+export async function startTwoFactor(password: string): Promise<{ ok: true; qr: string; uri: string; backupCodes: string[] } | { ok: false; error: string }> {
+  try {
+    await requireUser();
+    const r = await auth.api.enableTwoFactor({ body: { password }, headers: await headers() }) as { totpURI: string; backupCodes: string[] };
+    return { ok: true, uri: r.totpURI, backupCodes: r.backupCodes, qr: await QRCode.toDataURL(r.totpURI, { margin: 1, width: 220 }) };
+  } catch (e) { return { ok: false, error: /password/i.test(msg(e)) ? 'Password is wrong.' : msg(e) }; }
+}
+export async function confirmTwoFactor(code: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try { await requireUser(); await auth.api.verifyTOTP({ body: { code: code.replace(/\s+/g, '') }, headers: await headers() }); return { ok: true }; }
+  catch { return { ok: false, error: 'That code is not right. Use the current 6-digit code from your app.' }; }
+}
+export async function disableTwoFactor(password: string): Promise<{ ok: true } | { ok: false; error: string }> {
+  try { await requireUser(); await auth.api.disableTwoFactor({ body: { password }, headers: await headers() }); return { ok: true }; }
+  catch (e) { return { ok: false, error: /password/i.test(msg(e)) ? 'Password is wrong.' : msg(e) }; }
 }

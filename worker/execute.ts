@@ -98,7 +98,13 @@ export async function executeRun(runId: string, judge: Judge | null) {
         ...(side === 'tester' ? { briefing: briefing(cases), markers: { url: markersUrl(), token: markerToken(runId) } } : {}),
       }));
       // Each platform also transcribes what its agent heard (the other side): keep only the agent's own words.
-      s.onTranscript((l) => { if (l.speaker === 'agent') lines.push({ side, text: l.text, at: Date.now() - t0 }); });
+      s.onTranscript((l) => {
+        if (l.speaker !== 'agent') return;
+        const at = Date.now() - t0;
+        lines.push({ side, text: l.text, at });
+        // Kept with the run so a rescore can use it when the platform has no transcript to fetch.
+        void db.insertInto('run_events').values({ run_id: runId, at_ms: at, kind: 'transcript_line', side, payload: json({ text: l.text }) }).execute().catch(() => {});
+      });
       sessions[side] = s;
       bridges.push(await bridge(room, side, s));
       await db.insertInto('run_sessions').values({ run_id: runId, side, platform: a.platform, remote_session_id: s.remoteSessionId ?? null, transport: s.transport, joined: s.joined, started_at: now() })
@@ -207,6 +213,12 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
         for (const l of got ?? []) if (l.speaker === 'agent') lines.push({ side, text: l.text, at: (l.atMs ?? 0) + offset });
       }
     }
+  }
+
+  // Rescore of a run whose platform has no transcript to fetch: the live lines saved during the call.
+  if (!lines.length) {
+    const saved = await db.selectFrom('run_events').select(['side', 'at_ms', 'payload']).where('run_id', '=', runId).where('kind', '=', 'transcript_line').orderBy('at_ms').execute();
+    for (const e of saved) lines.push({ side: e.side as Side, text: String((e.payload as { text?: string }).text ?? ''), at: e.at_ms });
   }
 
   // Turns, cases, measurements, scores.

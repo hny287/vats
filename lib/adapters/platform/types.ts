@@ -57,6 +57,8 @@ export interface PlatformAdapter {
   updateTester?(creds: Creds, remoteId: string, spec: TesterSpec): Promise<RemoteAgent>;
   openSession(creds: Creds, input: OpenSessionInput): Promise<Session>;
   fetchTranscript?(creds: Creds, remoteSessionId: string): Promise<TranscriptLine[] | null>;
+  /** What the platform charged for this session, in US dollars; null while it is not final yet. */
+  callCost?(creds: Creds, remoteSessionId: string): Promise<number | null>;
 }
 
 export class PlatformError extends Error {

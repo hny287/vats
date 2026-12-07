@@ -4,7 +4,8 @@ import { FRAME, RATE } from '@/lib/engine/audio';
 
 // LiveKit Agents: the agent under test runs on the customer's LiveKit (Cloud or self-hosted) as a named agent.
 // A session = a fresh room on THEIR server, their agent dispatched into it, and us joining as the caller.
-// No telephony. Their agent's transcript is not fetched: use "Our STT" on the scoring sheet for judged criteria.
+// No telephony. Transcript: LiveKit Agents publish final transcription segments as text streams on "lk.transcription";
+// we keep those live (agent and caller). Agents without transcription publishing need "Our STT" on the sheet.
 const http = (url: string) => url.replace(/^ws/, 'http');
 const names = (c: Creds) => (c.agents ?? '').split(',').map((s) => s.trim()).filter(Boolean);
 const toAgent = (name: string): RemoteAgent => ({ remoteId: name, name, config: { agentName: name, dispatch: 'explicit' } });
@@ -40,7 +41,17 @@ export const livekit: PlatformAdapter = {
     const source = new AudioSource(RATE, 1);
     await room.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack('caller', source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
 
-    const audioCbs: ((f: Int16Array) => void)[] = [];
+    const audioCbs: ((f: Int16Array) => void)[] = [], textCbs: ((l: { speaker: 'agent' | 'user'; text: string }) => void)[] = [];
+    const myTrack = room.localParticipant!.trackPublications.values().next().value?.sid;
+    room.registerTextStreamHandler('lk.transcription', async (reader) => {
+      const a = reader.info.attributes ?? {};
+      if (a['lk.transcription_final'] === 'false') return;
+      const text = (await reader.readAll()).trim();
+      if (!text) return;
+      // The agent transcribes both sides; a segment of OUR track is the caller speaking.
+      const speaker = myTrack && a['lk.transcribed_track_id'] === myTrack ? 'user' : 'agent';
+      textCbs.forEach((cb) => cb({ speaker, text }));
+    });
     let finish!: (r: { reason: string }) => void;
     const ended = new Promise<{ reason: string }>((r) => (finish = r));
     let agentIdentity: string | null = null, carry = new Int16Array(0);
@@ -66,7 +77,7 @@ export const livekit: PlatformAdapter = {
       remoteSessionId: `${roomName}/${dispatch.id}`, transport: 'livekit', joined: 'bridged',
       send: (f) => { chain = chain.then(() => source.captureFrame(new AudioFrame(f, RATE, 1, FRAME))).catch(() => {}); },
       onAudio: (cb) => { audioCbs.push(cb); },
-      onTranscript: () => {},
+      onTranscript: (cb) => { textCbs.push(cb); },
       ended,
       close: async () => { finish({ reason: 'closed by us' }); await room.disconnect().catch(() => {}); await svc.deleteRoom(roomName).catch(() => {}); },
     };

@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import { AlertsView, type Rule } from '@/components/vats/alerts-view';
 import { db } from '@/lib/server/db';
 import { listAlertRules, listAlerts } from '@/lib/server/repo';
@@ -5,6 +6,7 @@ import { listAlertRules, listAlerts } from '@/lib/server/repo';
 export const dynamic = 'force-dynamic';
 
 export default async function AlertsPage() {
+  await requirePage('alert', 'read');
   const [alerts, rules, crit, hooks, notify] = await Promise.all([
     listAlerts(), listAlertRules(),
     db.selectFrom('criteria').select('name').distinct().orderBy('name').execute(),

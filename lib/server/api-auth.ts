@@ -1,18 +1,23 @@
-import { createHash } from 'node:crypto';
 import { db } from '@/lib/server/db';
+import type { Resource } from '@/lib/permissions';
 
 /**
- * Public API auth: "Authorization: Bearer vats_live_…". Keys are stored as SHA-256 hashes.
- * runs:write can also read. Returns a Response to send back when the key is missing, wrong, revoked or lacks the scope.
+ * Public API auth: a Better Auth API key in "Authorization: Bearer <key>" (or x-api-key), checked for the exact
+ * permission the endpoint needs (resource:action, lib/permissions.ts). Returns a Response to send back when the key is
+ * missing, wrong, expired, rate limited or lacks the permission.
  */
-export async function apiKey(req: Request, need: 'runs:read' | 'runs:write'): Promise<{ keyId: string } | Response> {
-  const raw = req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1];
+export async function apiKey(req: Request, resource: Resource, action: string): Promise<{ keyId: string; userId: string } | Response> {
+  const raw = req.headers.get('authorization')?.match(/^Bearer\s+(\S+)$/i)?.[1] ?? req.headers.get('x-api-key');
   if (!raw) return Response.json({ error: 'Send your API key as "Authorization: Bearer <key>". Create one in Settings → API keys.' }, { status: 401 });
-  const k = await db.selectFrom('api_keys').select(['id', 'scope', 'revoked_at']).where('hash', '=', createHash('sha256').update(raw).digest('hex')).executeTakeFirst();
-  if (!k || k.revoked_at) return Response.json({ error: 'Unknown or revoked API key.' }, { status: 401 });
-  if (need === 'runs:write' && k.scope !== 'runs:write') return Response.json({ error: 'This key can only read. Use a runs:write key to start runs.' }, { status: 403 });
-  await db.updateTable('api_keys').set({ last_used_at: new Date().toISOString() }).where('id', '=', k.id).execute();
-  return { keyId: k.id };
+  const { auth } = await import('@/lib/server/better-auth');
+  const r = await auth.api.verifyApiKey({ body: { key: raw, permissions: { [resource]: [action] } } }) as { valid: boolean; error?: { code?: string; message?: string } | null; key?: { id: string; referenceId?: string; userId?: string } | null };
+  if (r.valid && r.key) return { keyId: r.key.id, userId: String(r.key.referenceId ?? r.key.userId ?? '') };
+  const code = r.error?.code ?? '';
+  // Better Auth reports a missing permission as KEY_NOT_FOUND; check the key alone to tell the two apart.
+  if (code === 'KEY_NOT_FOUND' && ((await auth.api.verifyApiKey({ body: { key: raw } })) as { valid: boolean }).valid) return Response.json({ error: `This key lacks "${resource}: ${action}". Give it that permission in Settings → API keys.` }, { status: 403 });
+  if (/RATE|LIMIT|USAGE_EXCEEDED/i.test(code)) return Response.json({ error: 'Rate limit for this key reached. Try again later.' }, { status: 429 });
+  if (/EXPIRED/i.test(code)) return Response.json({ error: 'This API key has expired.' }, { status: 401 });
+  return Response.json({ error: 'Unknown, revoked or disabled API key.' }, { status: 401 });
 }
 
 /** One run as the API returns it. */
@@ -32,3 +37,11 @@ export async function runView(id: string) {
   };
 }
 export const FINISHED = ['done', 'stopped', 'error'];
+
+/** One batch with its runs, as the API returns it. */
+export const batchView = async (id: string) => {
+  const b = await db.selectFrom('batches').selectAll().where('id', '=', id).executeTakeFirst();
+  if (!b) return null;
+  const runs = await db.selectFrom('runs').select(['id', 'status', 'score', 'target_id']).where('batch_id', '=', id).orderBy('created_at').execute();
+  return { id: b.id, name: b.name, tester: b.tester_id, suite: b.suite_id, sheet: b.sheet_id, repeat: b.repeat, concurrency: b.concurrency, createdAt: b.created_at, runs: runs.map((r) => ({ id: r.id, status: r.status, score: r.score, target: r.target_id })) };
+};

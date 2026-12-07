@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { Activity, AudioLines, Blocks, Bot, ChevronsUpDown, ClipboardList, Cpu, Gauge, Layers, Lightbulb, ListChecks, LogOut, Moon, Play, Plug, Radio, ScrollText, Settings, Siren, Sun, Waypoints } from 'lucide-react';
 import { logout } from '@/lib/server/auth-actions';
+import { allows, type Permissions, type Resource } from '@/lib/permissions';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
   SidebarMenu, SidebarMenuBadge, SidebarMenuButton, SidebarMenuItem, SidebarRail,
@@ -40,7 +41,14 @@ const SETUP: Item[] = [
   { href: '/settings', label: 'Settings', icon: Settings },
 ];
 
-export function AppSidebar({ user }: { user: { name: string; email: string } }) {
+// What each page needs (same as the page's own requirePage check); links you can't open are hidden.
+const NEEDS: Record<string, [Resource, string]> = {
+  '/runs': ['run', 'read'], '/batches': ['batch', 'read'], '/compare': ['run', 'read'], '/insights': ['run', 'read'], '/alerts': ['alert', 'read'],
+  '/agents': ['agent', 'read'], '/suites': ['suite', 'read'], '/sheets': ['sheet', 'read'], '/traces': ['run', 'read'], '/rooms': ['run', 'read'],
+  '/platforms': ['connection', 'read'], '/providers': ['model', 'read'], '/components': ['component', 'manage'],
+};
+
+export function AppSidebar({ user }: { user: { name: string; email: string; permissions: Permissions } }) {
   const path = usePathname();
   const { runs, alerts } = useData();
   const { resolvedTheme, setTheme } = useTheme();
@@ -50,7 +58,7 @@ export function AppSidebar({ user }: { user: { name: string; email: string } }) 
       <SidebarGroupLabel className="mb-1">{label}</SidebarGroupLabel>
       <SidebarGroupContent>
         <SidebarMenu className="gap-1">
-          {items.map((i) => (
+          {items.filter((i) => !NEEDS[i.href] || allows(user.permissions, ...NEEDS[i.href])).map((i) => (
             <SidebarMenuItem key={i.href}>
               <SidebarMenuButton asChild isActive={active(i.href)} tooltip={i.label} className="h-9">
                 <Link href={i.href}><i.icon />{i.label}</Link>

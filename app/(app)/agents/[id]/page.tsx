@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/vats/page-header';
@@ -12,6 +13,7 @@ import { platform } from '@/lib/mock';
 
 
 export default async function AgentPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePage('agent', 'read');
   const { id } = await params;
   const a = await getAgent(id);
   if (!a) notFound();

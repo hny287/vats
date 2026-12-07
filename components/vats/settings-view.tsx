@@ -18,17 +18,20 @@ import { useActionState, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createApiKey, revokeApiKey, saveSetting } from '@/lib/server/actions';
 import { NotificationsSettings, type NotifyView } from '@/components/vats/notifications-settings';
+import { ApiKeyDialog } from '@/components/vats/api-key-dialog';
+import { TeamSettings, type TeamRole, type TeamUser } from '@/components/vats/team-settings';
+import { TwoFactorCard } from '@/components/vats/two-factor-card';
 import { StorageSettings, type StorageView } from '@/components/vats/storage-settings';
 import { useData } from '@/components/vats/data-context';
 import { changePassword, logoutEverywhere } from '@/lib/server/auth-actions';
 
 type Vals = Record<string, Record<string, unknown>>;
-type Key = { id: string; name: string; prefix: string; scope: string; created: string; lastUsed: string };
+type Key = { id: string; name: string; prefix: string; permissions: Record<string, string[]>; created: string; lastUsed: string; expiresAt: string | null; perHour: number | null };
 type Hook = { id: string; url: string; events: string[]; status: string; last: string };
 const num = (f: FormData, k: string) => Number(f.get(k));
 const on = (f: FormData, k: string) => f.get(k) === 'on';
 
-export function SettingsView({ values, keys, hooks, user, livekit, publicUrl, notify, storage, usage, storageActive }: { values: Vals; keys: Key[]; hooks: Hook[]; user: { name: string; email: string }; livekit: { url: string; key: string }; publicUrl: string; notify: NotifyView; storage: StorageView; usage: { bytes: number; runs: number }; storageActive: string }) {
+export function SettingsView({ values, keys, hooks, user, livekit, publicUrl, notify, storage, usage, storageActive, team, roles, me, isAdmin }: { values: Vals; keys: Key[]; hooks: Hook[]; user: { name: string; email: string; twoFactor: boolean }; livekit: { url: string; key: string }; publicUrl: string; notify: NotifyView; storage: StorageView; usage: { bytes: number; runs: number }; storageActive: string; team: TeamUser[]; roles: TeamRole[]; me: string; isAdmin: boolean }) {
   const { agents, suites, sheets } = useData();
   const ex = { tester: agents.find((a) => a.role === 'tester')?.name ?? 'My tester', target: agents.find((a) => a.role === 'target')?.name ?? 'My target', suite: suites[0]?.name ?? 'My suite', sheet: sheets[0]?.name ?? 'My sheet' };
   const ci = `curl -X POST ${publicUrl}/api/v1/runs \\\n  -H "Authorization: Bearer $VATS_KEY" \\\n  -H "Content-Type: application/json" \\\n  -d '${JSON.stringify({ ...ex, wait: true })}'`;
@@ -46,7 +49,7 @@ export function SettingsView({ values, keys, hooks, user, livekit, publicUrl, no
       <PageHeader title="Settings" description="Workspace, access, notifications, the LiveKit server and how long data is kept." />
       <div className="p-4 md:p-8">
         <Tabs defaultValue="workspace">
-          <TabsList className="h-auto max-w-full flex-wrap justify-start"><TabsTrigger value="workspace">Workspace</TabsTrigger><TabsTrigger value="defaults">Run defaults</TabsTrigger><TabsTrigger value="keys">API keys</TabsTrigger><TabsTrigger value="webhooks">Notifications</TabsTrigger><TabsTrigger value="livekit">Room server</TabsTrigger><TabsTrigger value="data">Recordings and data</TabsTrigger><TabsTrigger value="security">Account and security</TabsTrigger></TabsList>
+          <TabsList className="h-auto max-w-full flex-wrap justify-start"><TabsTrigger value="workspace">Workspace</TabsTrigger><TabsTrigger value="defaults">Run defaults</TabsTrigger><TabsTrigger value="keys">API keys</TabsTrigger><TabsTrigger value="webhooks">Notifications</TabsTrigger><TabsTrigger value="livekit">Room server</TabsTrigger><TabsTrigger value="data">Recordings and data</TabsTrigger><TabsTrigger value="team">Team</TabsTrigger><TabsTrigger value="security">Account and security</TabsTrigger></TabsList>
 
           <TabsContent value="workspace" className="mt-4 max-w-2xl">
             <form onSubmit={submit('workspace', (f) => ({ name: f.get('name'), publicUrl: f.get('publicUrl'), timezone: f.get('timezone') }))}><Card>
@@ -79,18 +82,18 @@ export function SettingsView({ values, keys, hooks, user, livekit, publicUrl, no
           <TabsContent value="keys" className="mt-4 grid max-w-4xl gap-4">
             <Card className="py-0">
               <Table>
-                <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Key</TableHead><TableHead>Scope</TableHead><TableHead>Created</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow></TableHeader>
-                <TableBody>{keys.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No API keys yet.</TableCell></TableRow>}{keys.map((k) => <TableRow key={k.id}><TableCell className="font-medium">{k.name}</TableCell><TableCell className="font-mono text-xs">{k.prefix}••••</TableCell><TableCell><Badge variant="outline">{k.scope}</Badge></TableCell><TableCell>{k.created}</TableCell><TableCell className="text-muted-foreground">{k.lastUsed}</TableCell><TableCell className="text-right"><Button variant="ghost" size="icon" aria-label={`Revoke ${k.name}`} onClick={async () => { if (!window.confirm(`Revoke ${k.name}? Anything using it stops working.`)) return; const res = await revokeApiKey(k.id); if (res.ok) { toast('Key revoked'); router.refresh(); } else toast.error(res.error); }}><Trash2 /></Button></TableCell></TableRow>)}</TableBody>
+                <TableHeader><TableRow><TableHead>Name</TableHead><TableHead>Key</TableHead><TableHead>Can</TableHead><TableHead>Created</TableHead><TableHead>Last used</TableHead><TableHead /></TableRow></TableHeader>
+                <TableBody>{keys.length === 0 && <TableRow><TableCell colSpan={6} className="py-8 text-center text-muted-foreground">No API keys yet.</TableCell></TableRow>}{keys.map((k) => <TableRow key={k.id}><TableCell className="font-medium">{k.name}</TableCell><TableCell className="font-mono text-xs">{k.prefix}••••</TableCell><TableCell className="max-w-xs text-xs">{Object.entries(k.permissions).map(([r, a]) => `${r}: ${a.join(', ')}`).join(' · ') || 'nothing'}{k.expiresAt && <span className="block text-muted-foreground">expires {new Date(k.expiresAt).toLocaleDateString()}</span>}{k.perHour && <span className="block text-muted-foreground">{k.perHour}/hour</span>}</TableCell><TableCell>{k.created}</TableCell><TableCell className="text-muted-foreground">{k.lastUsed}</TableCell><TableCell className="text-right"><Button variant="ghost" size="icon" aria-label={`Revoke ${k.name}`} onClick={async () => { if (!window.confirm(`Revoke ${k.name}? Anything using it stops working.`)) return; const res = await revokeApiKey(k.id); if (res.ok) { toast('Key revoked'); router.refresh(); } else toast.error(res.error); }}><Trash2 /></Button></TableCell></TableRow>)}</TableBody>
               </Table>
             </Card>
             {newKey && <Card className="border-foreground"><CardContent className="grid gap-2 text-sm"><span className="font-medium">Copy this key now. It won&apos;t be shown again.</span><code className="rounded bg-muted p-2 font-mono text-xs break-all">{newKey}</code><Button size="sm" variant="outline" className="justify-self-start" onClick={() => { void navigator.clipboard.writeText(newKey).then(() => toast('Copied')); }}><Copy /> Copy</Button></CardContent></Card>}
-            <Button className="justify-self-start" onClick={async () => { const name = window.prompt('Name for this key (for example "GitHub Actions")'); if (!name) return; const res = await createApiKey(name, 'runs:write'); if (!res.ok) { toast.error(res.error); return; } setNewKey(String(res.data)); router.refresh(); }}><KeyRound /> Create API key</Button>
+            <ApiKeyDialog onCreated={setNewKey} />
             <Card>
-              <CardHeader><CardTitle>Start a run from CI</CardTitle><CardDescription>POST to the public API with a runs:write key. Names or ids both work. With &quot;wait&quot;: true the request returns when the run finishes, with its score.</CardDescription></CardHeader>
+              <CardHeader><CardTitle>Start a run from CI</CardTitle><CardDescription>POST to the public API with a key that has run: create. Names or ids both work. With &quot;wait&quot;: true the request returns when the run finishes, with its score.</CardDescription></CardHeader>
               <CardContent className="relative">
                 <Button size="sm" variant="outline" className="absolute top-2 right-8" onClick={() => void navigator.clipboard.writeText(ci).then(() => toast('Copied'))}><Copy /> Copy</Button>
                 <pre className="overflow-auto bg-muted p-4 font-mono text-xs">{ci}</pre>
-                <p className="mt-3 text-xs text-muted-foreground">Also: <span className="font-mono">GET {publicUrl}/api/v1/runs</span> (latest runs) and <span className="font-mono">GET {publicUrl}/api/v1/runs/&lt;id&gt;</span> (one run, with criteria and per-case scores). runs:read keys can only read.</p>
+                <p className="mt-3 text-xs text-muted-foreground">Also: <span className="font-mono">GET {publicUrl}/api/v1/runs</span> (latest runs) and <span className="font-mono">GET {publicUrl}/api/v1/runs/&lt;id&gt;</span> (one run, with criteria and per-case scores). Also batches, schedules, agents, suites and sheets; each endpoint needs its own permission on the key.</p>
               </CardContent>
             </Card>
           </TabsContent>
@@ -127,6 +130,10 @@ export function SettingsView({ values, keys, hooks, user, livekit, publicUrl, no
             <StorageSettings s3={storage} usage={usage} active={storageActive} />
           </TabsContent>
 
+          <TabsContent value="team" className="mt-4 grid max-w-4xl gap-4">
+            <TeamSettings users={team} roles={roles} me={me} isAdmin={isAdmin} />
+          </TabsContent>
+
           <TabsContent value="security" className="mt-4 grid max-w-2xl gap-4">
             <Card>
               <CardHeader><CardTitle>Your account</CardTitle><CardDescription>Signed in as {user.name} ({user.email}).</CardDescription></CardHeader>
@@ -140,6 +147,7 @@ export function SettingsView({ values, keys, hooks, user, livekit, publicUrl, no
                 <CardFooter className="mt-4"><Button type="submit" disabled={pwBusy}>{pwBusy ? 'Saving…' : 'Change password'}</Button></CardFooter>
               </form>
             </Card>
+            <TwoFactorCard enabled={user.twoFactor} />
             <Card>
               <CardHeader><CardTitle>Sessions</CardTitle><CardDescription>Sign out on every device, including this one.</CardDescription></CardHeader>
               <CardFooter><form action={logoutEverywhere}><Button type="submit" variant="outline">Sign out everywhere</Button></form></CardFooter>

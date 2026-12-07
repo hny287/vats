@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/vats/page-header';
@@ -11,6 +12,7 @@ import { suiteStats } from '@/lib/insights';
 export const dynamic = 'force-dynamic';
 
 export default async function SuitesPage() {
+  await requirePage('suite', 'read');
   const [suites, runs] = await Promise.all([listSuites(), listRuns()]);
   return (
     <>

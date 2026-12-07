@@ -9,9 +9,10 @@ import { db } from '@/lib/server/db';
 import { sealAll, unseal } from '@/lib/server/vault';
 import { PLATFORM_ADAPTERS } from '@/lib/adapters/platform';
 import { markersUrl } from '@/lib/server/markers';
-import { queueRun } from '@/lib/server/runs';
+import { queueBatch, queueRun } from '@/lib/server/runs';
 import { logged } from '@/lib/server/api-log';
-import { requireUser } from '@/lib/server/auth';
+import { requirePermission, requireUser } from '@/lib/server/auth';
+import type { Resource } from '@/lib/permissions';
 import { PLATFORMS, type Case, type Criterion, type PlatformId } from '@/lib/mock';
 
 type Result<T = unknown> = { ok: true; data?: T } | { ok: false; error: string };
@@ -22,9 +23,10 @@ const str = (v: unknown, name: string, max = 4000) => {
 };
 const opt = (v: unknown, max = 4000) => (typeof v === 'string' ? v.trim().slice(0, max) : '');
 const oneOf = <T extends string>(v: unknown, xs: readonly T[], name: string) => { if (!xs.includes(v as T)) throw new Error(`${name} is not valid.`); return v as T; };
-async function run<T>(fn: () => Promise<T>, paths: string[] = []): Promise<Result<T>> {
+/** Every action: checks the one permission it needs (lib/permissions.ts), runs, refreshes the pages it changed. */
+async function guard<T>(resource: Resource, action: string, fn: () => Promise<T>, paths: string[] = []): Promise<Result<T>> {
   try {
-    await requireUser();
+    await requirePermission(resource, action);
     const data = await fn();
     for (const p of paths) revalidatePath(p, 'layout');
     return { ok: true, data };
@@ -37,7 +39,7 @@ const now = () => new Date().toISOString();
 
 /* Platforms */
 export async function addConnection(input: { platform: string; name: string; credentials: Record<string, string> }) {
-  return run(async () => {
+  return guard('connection', 'manage', async () => {
     const platform = oneOf(input.platform, PLATFORMS.map((p) => p.id), 'Platform') as PlatformId;
     const meta = PLATFORMS.find((p) => p.id === platform)!;
     const creds: Record<string, string> = {};
@@ -56,7 +58,7 @@ async function connection(id: string) {
   return { c, adapter, creds: openCreds(c.credentials) };
 }
 export async function testConnection(id: string) {
-  return run(async () => {
+  return guard('connection', 'manage', async () => {
     const { adapter, creds } = await connection(id);
     const r = await logged({ connectionId: id, platform: adapter.id, op: 'test' }, async () => { const x = await adapter.test(creds); if (!x.ok) throw new Error(x.detail); return x; }).catch((e) => ({ ok: false, detail: (e as Error).message }));
     await db.updateTable('platform_connections').set({ status: r.ok ? 'ok' : 'error', last_error: r.ok ? null : r.detail.slice(0, 500), tested_at: now() }).where('id', '=', id).execute();
@@ -65,28 +67,28 @@ export async function testConnection(id: string) {
   }, ['/platforms']);
 }
 export async function listRemoteAgents(id: string) {
-  return run(async () => {
+  return guard('connection', 'read', async () => {
     const { adapter, creds } = await connection(id);
     const [remote, have] = await Promise.all([logged({ connectionId: id, platform: adapter.id, op: 'listAgents' }, () => adapter.listAgents(creds)), db.selectFrom('agents').select('remote_id').where('connection_id', '=', id).execute()]);
     return remote.map((a) => ({ id: a.remoteId, name: a.name, updated: a.updatedAt ?? '', imported: have.some((h) => h.remote_id === a.remoteId) }));
   });
 }
 export async function listVoices(id: string) {
-  return run(async () => {
+  return guard('agent', 'read', async () => {
     const { adapter, creds } = await connection(id);
     if (!adapter.listVoices) return null; // platform has no voice catalogue: the form keeps its built-in list
     return logged({ connectionId: id, platform: adapter.id, op: 'listVoices' }, () => adapter.listVoices!(creds));
   });
 }
 export async function listModels(id: string) {
-  return run(async () => {
+  return guard('agent', 'read', async () => {
     const { adapter, creds } = await connection(id);
     if (!adapter.listModels) return null;
     return logged({ connectionId: id, platform: adapter.id, op: 'listModels' }, () => adapter.listModels!(creds));
   });
 }
 export async function importTargets(id: string, remoteIds: string[], as: 'target' | 'tester' = 'target') {
-  return run(async () => {
+  return guard('agent', 'create', async () => {
     if (!Array.isArray(remoteIds) || !remoteIds.length) throw new Error('Pick at least one agent.');
     const role = as === 'tester' ? 'tester' : 'target';
     const { c, adapter, creds } = await connection(id);
@@ -102,7 +104,7 @@ export async function importTargets(id: string, remoteIds: string[], as: 'target
   }, ['/agents', '/run']);
 }
 export async function refetchAgent(agentId: string) {
-  return run(async () => {
+  return guard('agent', 'update', async () => {
     const ag = await db.selectFrom('agents').selectAll().where('id', '=', str(agentId, 'Agent')).executeTakeFirstOrThrow();
     if (!ag.connection_id) return 'Custom agents have no remote config to fetch.';
     const { adapter, creds } = await connection(ag.connection_id);
@@ -120,12 +122,13 @@ export async function refetchAgent(agentId: string) {
 }
 
 export async function deleteConnection(id: string) {
-  return run(async () => { await db.deleteFrom('platform_connections').where('id', '=', str(id, 'Connection')).execute(); }, ['/platforms', '/agents']);
+  return guard('connection', 'manage', async () => { await db.deleteFrom('platform_connections').where('id', '=', str(id, 'Connection')).execute(); }, ['/platforms', '/agents']);
 }
 
 /* Agents */
 export async function saveTester(input: { id?: string; connectionId: string; name: string; persona: string; tonality?: string; behaviour: string; voice: string; voiceRef?: { provider: string; voiceId: string; model?: string; name?: string }; modelRef?: { provider: string; model: string }; model: string; firstLine?: string; patience?: number }) {
-  return run(async () => {
+  return guard('agent', 'read', async () => {
+    await requirePermission('agent', input.id ? 'update' : 'create');
     const conn = await db.selectFrom('platform_connections').select(['id', 'platform']).where('id', '=', str(input.connectionId, 'Platform connection')).executeTakeFirstOrThrow();
     if (!PLATFORMS.find((p) => p.id === conn.platform)?.tester) throw new Error('This platform cannot host tester agents.');
     const voiceRef = input.voiceRef?.provider && input.voiceRef?.voiceId ? { provider: str(input.voiceRef.provider, 'Voice provider', 60), voiceId: str(input.voiceRef.voiceId, 'Voice id', 200), ...(input.voiceRef.model ? { model: str(input.voiceRef.model, 'Voice model', 120) } : {}), ...(input.voiceRef.name ? { name: str(input.voiceRef.name, 'Voice name', 200) } : {}) } : undefined;
@@ -149,7 +152,7 @@ export async function saveTester(input: { id?: string; connectionId: string; nam
   }, ['/agents', '/run']);
 }
 export async function addCustomTarget(input: { name: string; url: string; token?: string }) {
-  return run(async () => {
+  return guard('agent', 'create', async () => {
     const url = str(input.url, 'WebSocket URL', 500);
     if (!/^wss?:\/\//.test(url)) throw new Error('The URL must start with ws:// or wss://.');
     const r = await db.insertInto('agents').values({ role: 'target', platform: 'custom', connection_id: null, remote_id: url, name: str(input.name, 'Name', 120), config: json(input.token ? { token: sealAll({ t: input.token }).t } : {}), reachable: true, fetched_at: now() }).returning('id').executeTakeFirstOrThrow();
@@ -159,7 +162,8 @@ export async function addCustomTarget(input: { name: string; url: string; token?
 
 /* Suites */
 export async function saveSuite(input: { id?: string; name: string; description?: string; cases: Case[] }) {
-  return run(async () => {
+  return guard('suite', 'read', async () => {
+    await requirePermission('suite', input.id ? 'update' : 'create');
     const name = str(input.name, 'Suite name', 200);
     if (!Array.isArray(input.cases) || !input.cases.length) throw new Error('Add at least one case.');
     if (input.cases.length > 200) throw new Error('A suite can hold at most 200 cases.');
@@ -177,7 +181,8 @@ export async function saveSuite(input: { id?: string; name: string; description?
 
 /* Sheets */
 export async function saveSheet(input: { id?: string; name: string; transcript: 'platform' | 'stt'; judge: string; stt?: string; criteria: Criterion[] }) {
-  return run(async () => {
+  return guard('sheet', 'read', async () => {
+    await requirePermission('sheet', input.id ? 'update' : 'create');
     const name = str(input.name, 'Sheet name', 200);
     const transcript = oneOf(input.transcript, ['platform', 'stt'] as const, 'Transcript source');
     const crit = input.criteria ?? [];
@@ -213,7 +218,7 @@ export async function saveSheet(input: { id?: string; name: string; transcript: 
 
 /* Scorer models */
 export async function addModel(input: { kind: 'llm' | 'stt'; provider: string; model: string; location: 'cloud' | 'local'; priority?: number; credentials: Record<string, string>; name?: string }) {
-  return run(async () => {
+  return guard('model', 'manage', async () => {
     const kind = oneOf(input.kind, ['llm', 'stt'] as const, 'Kind');
     const provider = str(input.provider, 'Provider', 120), model = str(input.model, 'Model', 200);
     const r = await db.insertInto('model_configs').values({ kind, provider, model, name: opt(input.name, 120) || `${provider} ${model}`, location: oneOf(input.location, ['cloud', 'local'] as const, 'Location'), priority: Math.round(Number(input.priority) || 0), credentials: json(sealAll(input.credentials ?? {})) }).returning('id').executeTakeFirstOrThrow();
@@ -222,7 +227,7 @@ export async function addModel(input: { kind: 'llm' | 'stt'; provider: string; m
 }
 /** Really calls the model: a tiny prompt for an LLM, a short test clip for STT. Saves ok/error as its status. */
 export async function testModel(id: string) {
-  return run(async () => {
+  return guard('model', 'manage', async () => {
     const m = await db.selectFrom('model_configs').selectAll().where('id', '=', str(id, 'Model')).executeTakeFirstOrThrow();
     const t0 = Date.now();
     let detail: string;
@@ -248,12 +253,12 @@ export async function testModel(id: string) {
   }, ['/providers', '/']);
 }
 export async function setModelEnabled(id: string, enabled: boolean) {
-  return run(async () => { await db.updateTable('model_configs').set({ enabled: !!enabled, updated_at: now() }).where('id', '=', str(id, 'Model')).execute(); }, ['/providers']);
+  return guard('model', 'manage', async () => { await db.updateTable('model_configs').set({ enabled: !!enabled, updated_at: now() }).where('id', '=', str(id, 'Model')).execute(); }, ['/providers']);
 }
 
 /* Components */
 export async function setComponentDefault(id: string) {
-  return run(async () => {
+  return guard('component', 'manage', async () => {
     await db.transaction().execute(async (tx) => {
       // LLM and STT defaults are Scorer models configs: the default is the highest priority one.
       if (id.startsWith('model:')) {
@@ -273,10 +278,10 @@ export async function setComponentDefault(id: string) {
 }
 /* Alerts, reviews, settings */
 export async function setAlertState(id: string, state: 'open' | 'acknowledged' | 'resolved') {
-  return run(async () => { await db.updateTable('alerts').set({ state: oneOf(state, ['open', 'acknowledged', 'resolved'] as const, 'State') }).where('id', '=', str(id, 'Alert')).execute(); }, ['/alerts', '/']);
+  return guard('alert', 'update', async () => { await db.updateTable('alerts').set({ state: oneOf(state, ['open', 'acknowledged', 'resolved'] as const, 'State') }).where('id', '=', str(id, 'Alert')).execute(); }, ['/alerts', '/']);
 }
 export async function decideReview(id: string, decision: 'confirmed' | 'overridden', note?: string) {
-  return run(async () => {
+  return guard('review', 'decide', async () => {
     const user = await requireUser();
     const d = oneOf(decision, ['confirmed', 'overridden'] as const, 'Decision');
     const r = await db.selectFrom('reviews').selectAll().where('id', '=', str(id, 'Review')).executeTakeFirstOrThrow();
@@ -308,7 +313,7 @@ function ruleCondition(r: RuleInput) {
   }
 }
 export async function saveAlertRule(input: RuleInput) {
-  return run(async () => {
+  return guard('alert', 'rules', async () => {
     const { cond, name } = ruleCondition(input);
     const target = input.target ? (await db.selectFrom('agents').select(['id', 'name']).where('id', '=', input.target).where('role', '=', 'target').executeTakeFirst()) : null;
     if (input.target && !target) throw new Error('That target agent was not found.');
@@ -318,21 +323,113 @@ export async function saveAlertRule(input: RuleInput) {
   }, ['/alerts']);
 }
 export async function setAlertRuleEnabled(id: string, enabled: boolean) {
-  return run(async () => { await db.updateTable('alert_rules').set({ enabled: !!enabled }).where('id', '=', str(id, 'Rule')).execute(); }, ['/alerts']);
+  return guard('alert', 'rules', async () => { await db.updateTable('alert_rules').set({ enabled: !!enabled }).where('id', '=', str(id, 'Rule')).execute(); }, ['/alerts']);
 }
 export async function deleteAlertRule(id: string) {
-  return run(async () => { await db.deleteFrom('alert_rules').where('id', '=', str(id, 'Rule')).execute(); }, ['/alerts']);
+  return guard('alert', 'rules', async () => { await db.deleteFrom('alert_rules').where('id', '=', str(id, 'Rule')).execute(); }, ['/alerts']);
 }
 export async function saveSetting(key: 'workspace' | 'run_defaults' | 'retention', value: Record<string, unknown>) {
-  return run(async () => {
+  return guard('settings', 'manage', async () => {
     oneOf(key, ['workspace', 'run_defaults', 'retention'] as const, 'Setting');
     if (json(value).length > 20000) throw new Error('Setting is too large.');
     await db.insertInto('settings').values({ key, value: json(value) }).onConflict((oc) => oc.column('key').doUpdateSet({ value: json(value), updated_at: now() })).execute();
   }, ['/settings']);
 }
+/* Team. Nobody can change, disable or remove themselves, and the last active admin always stays. */
+async function guardTeam(targetId: string, change: string) {
+  const me = await requirePermission('team', 'manage');
+  if (targetId === me.id) throw new Error(`You can't ${change} yourself. Ask another admin.`);
+  const t = await db.selectFrom('users').select(['id', 'role', 'disabled']).where('id', '=', targetId).executeTakeFirstOrThrow();
+  if (t.role === 'admin' && !t.disabled) {
+    const admins = await db.selectFrom('users').select((e) => e.fn.countAll<number>().as('n')).where('role', '=', 'admin').where('disabled', '=', false).executeTakeFirst();
+    if (Number(admins?.n ?? 0) <= 1) throw new Error('This is the only admin. Make someone else an admin first.');
+  }
+  return t;
+}
+async function validRole(role: string) {
+  const id = str(role, 'Role', 80);
+  if (['admin', 'member', 'viewer'].includes(id)) return id;
+  if (await db.selectFrom('roles').select('id').where('id', '=', id).executeTakeFirst()) return id;
+  throw new Error('That role does not exist.');
+}
+const tempPassword = () => randomBytes(12).toString('base64url');
+/** Better Auth's own helpers (no request needed): user + credential account, password updates, session revocation. */
+const ba = async () => (await import('@/lib/server/better-auth')).auth.$context;
+
+export async function addUser(input: { email: string; name: string; role: string }) {
+  return guard('team', 'manage', async () => {
+    const email = str(input.email, 'Email', 200).toLowerCase();
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) throw new Error('That is not an email address.');
+    if (await db.selectFrom('users').select('id').where(sql`lower(email)`, '=', email).executeTakeFirst()) throw new Error('Someone with that email already has an account.');
+    const role = await validRole(input.role);
+    const pw = tempPassword();
+    const ctx = await ba();
+    const u = await ctx.internalAdapter.createUser({ email, name: str(input.name, 'Name', 120), emailVerified: true, role } as never, { method: 'admin' });
+    await ctx.internalAdapter.linkAccount({ userId: u.id, providerId: 'credential', accountId: u.id, password: await ctx.password.hash(pw) });
+    return pw;
+  }, ['/settings']);
+}
+export async function setUserRole(id: string, role: string) {
+  return guard('team', 'manage', async () => {
+    const r = await validRole(role);
+    const t = await guardTeam(str(id, 'User'), 'change the role of');
+    await db.updateTable('users').set({ role: r, updated_at: now() }).where('id', '=', t.id).execute();
+  }, ['/settings']);
+}
+export async function setUserDisabled(id: string, disabled: boolean) {
+  return guard('team', 'manage', async () => {
+    const t = await guardTeam(str(id, 'User'), disabled ? 'disable' : 'enable');
+    await db.updateTable('users').set({ disabled: !!disabled, updated_at: now() }).where('id', '=', t.id).execute();
+    if (disabled) await (await ba()).internalAdapter.deleteUserSessions(t.id); // signed out everywhere, now
+  }, ['/settings']);
+}
+export async function resetUserPassword(id: string) {
+  return guard('team', 'manage', async () => {
+    const t = await guardTeam(str(id, 'User'), 'reset the password of');
+    const pw = tempPassword();
+    const ctx = await ba();
+    const hash = await ctx.password.hash(pw);
+    const acc = await db.selectFrom('account').select('id').where('userId', '=', t.id).where('providerId', '=', 'credential').executeTakeFirst();
+    if (acc) await ctx.internalAdapter.updatePassword(t.id, hash);
+    else await ctx.internalAdapter.linkAccount({ userId: t.id, providerId: 'credential', accountId: t.id, password: hash });
+    await ctx.internalAdapter.deleteUserSessions(t.id);
+    return pw;
+  }, ['/settings']);
+}
+export async function removeUser(id: string) {
+  return guard('team', 'manage', async () => {
+    const t = await guardTeam(str(id, 'User'), 'remove');
+    await db.deleteFrom('users').where('id', '=', t.id).execute(); // sessions, accounts and 2FA go with it
+  }, ['/settings']);
+}
+
+/* Roles (made by admins; built-in admin/member/viewer live in code) */
+export async function saveRole(input: { id?: string; name: string; description?: string; permissions: Record<string, string[]> }) {
+  return guard('team', 'manage', async () => {
+    const { clean } = await import('@/lib/permissions');
+    const name = str(input.name, 'Role name', 80);
+    const permissions = clean(input.permissions);
+    if (!Object.keys(permissions).length) throw new Error('Give the role at least one permission.');
+    if (input.id && ['admin', 'member', 'viewer'].includes(input.id)) throw new Error('Built-in roles cannot be edited. Make a new role instead.');
+    if (input.id) await db.updateTable('roles').set({ name, description: opt(input.description, 300), permissions: json(permissions) }).where('id', '=', input.id).execute();
+    else {
+      const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'role';
+      const id = ['admin', 'member', 'viewer'].includes(slug) || (await db.selectFrom('roles').select('id').where('id', '=', slug).executeTakeFirst()) ? `${slug}-${randomBytes(3).toString('hex')}` : slug;
+      await db.insertInto('roles').values({ id, name, description: opt(input.description, 300), permissions: json(permissions) }).execute();
+    }
+  }, ['/settings']);
+}
+export async function deleteRole(id: string) {
+  return guard('team', 'manage', async () => {
+    const used = await db.selectFrom('users').select((e) => e.fn.countAll<number>().as('n')).where('role', '=', str(id, 'Role')).executeTakeFirst();
+    if (Number(used?.n ?? 0) > 0) throw new Error(`${used?.n} ${Number(used?.n) === 1 ? 'person has' : 'people have'} this role. Give them another role first.`);
+    await db.deleteFrom('roles').where('id', '=', id).execute();
+  }, ['/settings']);
+}
+
 /* Notifications */
 export async function addWebhook(input: { url: string; events: string[] }) {
-  return run(async () => {
+  return guard('notification', 'manage', async () => {
     const url = str(input.url, 'URL', 2000);
     if (!/^https?:\/\//.test(url)) throw new Error('The URL must start with https:// (or http:// for a local receiver).');
     const { EVENTS } = await import('@/lib/server/notify');
@@ -343,12 +440,22 @@ export async function addWebhook(input: { url: string; events: string[] }) {
     return secret;
   }, ['/settings']);
 }
+export async function updateWebhook(input: { id: string; url: string; events: string[] }) {
+  return guard('notification', 'manage', async () => {
+    const url = str(input.url, 'URL', 2000);
+    if (!/^https?:\/\//.test(url)) throw new Error('The URL must start with https:// (or http:// for a local receiver).');
+    const { EVENTS } = await import('@/lib/server/notify');
+    const events = (input.events ?? []).filter((e) => (EVENTS as readonly string[]).includes(e));
+    if (!events.length) throw new Error('Pick at least one event.');
+    await db.updateTable('webhooks').set({ url, events, status: 'untested' }).where('id', '=', str(input.id, 'Webhook')).execute();
+  }, ['/settings', '/alerts']);
+}
 export async function deleteWebhook(id: string) {
-  return run(async () => { await db.deleteFrom('webhooks').where('id', '=', str(id, 'Webhook')).execute(); }, ['/settings']);
+  return guard('notification', 'manage', async () => { await db.deleteFrom('webhooks').where('id', '=', str(id, 'Webhook')).execute(); }, ['/settings']);
 }
 /** Saves Slack and email settings. Secrets are sealed; an empty secret field keeps the stored one. */
 export async function saveNotify(input: { slackUrl?: string; slackEvents?: string[]; email?: { host?: string; port?: number; user?: string; pass?: string; from?: string; to?: string; events?: string[] } }) {
-  return run(async () => {
+  return guard('notification', 'manage', async () => {
     const { EVENTS } = await import('@/lib/server/notify');
     const ev = (xs?: string[]) => (xs ?? []).filter((e) => (EVENTS as readonly string[]).includes(e));
     const cur = ((await db.selectFrom('settings').select('value').where('key', '=', 'notify').executeTakeFirst())?.value ?? {}) as { slack?: { url?: string }; email?: { pass?: string } };
@@ -363,7 +470,7 @@ export async function saveNotify(input: { slackUrl?: string; slackEvents?: strin
   }, ['/settings', '/components']);
 }
 export async function clearSlack() {
-  return run(async () => {
+  return guard('notification', 'manage', async () => {
     const cur = ((await db.selectFrom('settings').select('value').where('key', '=', 'notify').executeTakeFirst())?.value ?? {}) as Record<string, unknown>;
     const value = { ...cur, slack: {} };
     await db.updateTable('settings').set({ value: json(value), updated_at: now() }).where('key', '=', 'notify').execute();
@@ -371,7 +478,7 @@ export async function clearSlack() {
 }
 /** Sends a test "run.finished" to every channel subscribed to it and reports each result. */
 export async function testNotifications() {
-  return run(async () => {
+  return guard('notification', 'manage', async () => {
     const { notify } = await import('@/lib/server/notify');
     const r = await notify('run.finished', { title: 'Test from VATS', text: 'If you can read this, notifications reach this channel.', data: { test: true } });
     if (!r.length) throw new Error('No channel is subscribed to "run finished" yet.');
@@ -380,7 +487,7 @@ export async function testNotifications() {
 }
 /* Recording storage */
 export async function saveStorage(input: { endpoint?: string; region?: string; bucket?: string; accessKeyId?: string; secretAccessKey?: string; prefix?: string }) {
-  return run(async () => {
+  return guard('settings', 'manage', async () => {
     const cur = ((await db.selectFrom('settings').select('value').where('key', '=', 'storage').executeTakeFirst())?.value ?? {}) as { s3?: { secretAccessKey?: string } };
     const endpoint = opt(input.endpoint, 300);
     if (endpoint && !/^https?:\/\//.test(endpoint)) throw new Error('The endpoint must start with https://, e.g. https://s3.us-east-1.amazonaws.com.');
@@ -392,7 +499,7 @@ export async function saveStorage(input: { endpoint?: string; region?: string; b
 }
 /** Writes, reads back and deletes a small object with the saved S3 settings. */
 export async function testStorage() {
-  return run(async () => {
+  return guard('settings', 'manage', async () => {
     const { AwsClient } = await import('aws4fetch');
     const c = (((await db.selectFrom('settings').select('value').where('key', '=', 'storage').executeTakeFirst())?.value ?? {}) as { s3?: { endpoint?: string; region?: string; bucket?: string; accessKeyId?: string; secretAccessKey?: string; prefix?: string } }).s3;
     const secret = c?.secretAccessKey ? unseal(c.secretAccessKey) : null;
@@ -408,35 +515,79 @@ export async function testStorage() {
     return 'Wrote, read back and deleted a test object.';
   }, ['/components']);
 }
-export async function createApiKey(name: string, scope: 'runs:read' | 'runs:write') {
-  return run(async () => {
-    const raw = `vats_live_${randomBytes(24).toString('hex')}`;
-    await db.insertInto('api_keys').values({ name: str(name, 'Key name', 120), prefix: raw.slice(0, 14), hash: createHash('sha256').update(raw).digest('hex'), scope: oneOf(scope, ['runs:read', 'runs:write'] as const, 'Scope') }).execute();
-    return raw;
+/** API keys (Better Auth api-key plugin): exactly the permissions ticked, within what the public API offers. */
+export async function createApiKey(input: { name: string; permissions: Record<string, string[]>; expiresInDays?: number | null; perHour?: number | null }) {
+  return guard('apiKey', 'manage', async () => {
+    const me = await requireUser();
+    const { clean, API_KEY_PERMISSIONS } = await import('@/lib/permissions');
+    const permissions = clean(input.permissions, API_KEY_PERMISSIONS);
+    if (!Object.keys(permissions).length) throw new Error('Give the key at least one permission.');
+    const days = input.expiresInDays ? Math.min(3650, Math.max(1, Math.round(Number(input.expiresInDays)))) : null;
+    const perHour = input.perHour ? Math.min(100000, Math.max(1, Math.round(Number(input.perHour)))) : null;
+    const { auth } = await import('@/lib/server/better-auth');
+    const k = await auth.api.createApiKey({ body: {
+      name: str(input.name, 'Key name', 120), userId: me.id, permissions,
+      ...(days ? { expiresIn: days * 86400 } : {}),
+      ...(perHour ? { rateLimitEnabled: true, rateLimitTimeWindow: 3_600_000, rateLimitMax: perHour } : { rateLimitEnabled: false }),
+    } } as never) as unknown as { key: string };
+    return k.key;
   }, ['/settings']);
 }
 export async function revokeApiKey(id: string) {
-  return run(async () => { await db.updateTable('api_keys').set({ revoked_at: now() }).where('id', '=', str(id, 'Key')).execute(); }, ['/settings']);
+  return guard('apiKey', 'manage', async () => { await db.deleteFrom('apikey').where('id', '=', str(id, 'Key')).execute(); }, ['/settings']);
 }
 
 /* Runs */
 export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string }) {
-  return run(() => queueRun(input), ['/runs', '/']);
+  return guard('run', 'create', () => queueRun(input), ['/runs', '/']);
 }
 export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number }) {
-  return run(async () => {
-    if (!Array.isArray(input.targets) || !input.targets.length) throw new Error('Pick at least one target.');
-    const repeat = Math.min(5, Math.max(1, Math.round(input.repeat))), concurrency = Math.min(8, Math.max(1, Math.round(input.concurrency)));
-    const b = await db.insertInto('batches').values({ name: str(input.name, 'Batch name', 200), tester_id: str(input.tester, 'Tester'), suite_id: str(input.suite, 'Suite'), sheet_id: str(input.sheet, 'Sheet'), repeat, concurrency }).returning('id').executeTakeFirstOrThrow();
-    const ids: string[] = [];
-    for (const target of input.targets.slice(0, 20)) for (let i = 0; i < repeat; i++) {
-      ids.push(await queueRun({ tester: input.tester, target, suite: input.suite, sheet: input.sheet, batchId: b.id }));
-    }
-    return { id: b.id, runs: ids.length };
+  return guard('batch', 'create', () => queueBatch(input), ['/batches', '/runs']);
+}
+/* Scheduled runs */
+type ScheduleInput = { id?: string; name: string; tester: string; targets: string[]; suite: string; sheet: string; repeat: number; concurrency: number; every: 'hourly' | 'daily' | 'weekly'; atMinute: number; days: number[] };
+export async function saveSchedule(input: ScheduleInput) {
+  return guard('schedule', 'manage', async () => {
+    const user = await requireUser();
+    const { nextRun } = await import('@/lib/schedule');
+    const every = oneOf(input.every, ['hourly', 'daily', 'weekly'] as const, 'Frequency');
+    const atMinute = Math.min(24 * 60 - 1, Math.max(0, Math.round(Number(input.atMinute) || 0)));
+    const days = [...new Set((input.days ?? []).map(Number).filter((d) => d >= 0 && d <= 6))];
+    if (every === 'weekly' && !days.length) throw new Error('Pick at least one day.');
+    const targets = (input.targets ?? []).map(String).filter(Boolean).slice(0, 20);
+    if (!targets.length) throw new Error('Pick at least one target.');
+    const tester = await db.selectFrom('agents').select('id').where('id', '=', str(input.tester, 'Tester')).where('role', '=', 'tester').executeTakeFirst();
+    if (!tester) throw new Error('Pick a tester agent.');
+    const vals = {
+      name: str(input.name, 'Name', 200), tester_id: tester.id, target_ids: targets, suite_id: str(input.suite, 'Suite'), sheet_id: str(input.sheet, 'Sheet'),
+      repeat: Math.min(5, Math.max(1, Math.round(Number(input.repeat) || 1))), concurrency: Math.min(8, Math.max(1, Math.round(Number(input.concurrency) || 1))),
+      every, at_minute: atMinute, days, next_run_at: nextRun(every, atMinute, days).toISOString(),
+    };
+    if (input.id) await db.updateTable('schedules').set(vals).where('id', '=', input.id).execute();
+    else await db.insertInto('schedules').values({ ...vals, created_by: user.id }).execute();
+  }, ['/batches']);
+}
+export async function setScheduleEnabled(id: string, enabled: boolean) {
+  return guard('schedule', 'manage', async () => {
+    const s = await db.selectFrom('schedules').selectAll().where('id', '=', str(id, 'Schedule')).executeTakeFirstOrThrow();
+    const { nextRun } = await import('@/lib/schedule');
+    await db.updateTable('schedules').set({ enabled: !!enabled, next_run_at: enabled ? nextRun(s.every as 'daily', s.at_minute, s.days).toISOString() : s.next_run_at }).where('id', '=', s.id).execute();
+  }, ['/batches']);
+}
+export async function deleteSchedule(id: string) {
+  return guard('schedule', 'manage', async () => { await db.deleteFrom('schedules').where('id', '=', str(id, 'Schedule')).execute(); }, ['/batches']);
+}
+/** Runs a schedule now, as a batch, without changing when it next runs on its own. */
+export async function runScheduleNow(id: string) {
+  return guard('schedule', 'manage', async () => {
+    const s = await db.selectFrom('schedules').selectAll().where('id', '=', str(id, 'Schedule')).executeTakeFirstOrThrow();
+    const b = await queueBatch({ name: `${s.name} · run now`, tester: s.tester_id, targets: s.target_ids, suite: s.suite_id, sheet: s.sheet_id, repeat: s.repeat, concurrency: s.concurrency });
+    await db.updateTable('schedules').set({ last_run_at: new Date().toISOString(), last_batch_id: b.id }).where('id', '=', s.id).execute();
+    return b.id;
   }, ['/batches', '/runs']);
 }
 export async function rescoreRun(input: { runId: string; reason: string }) {
-  return run(async () => {
+  return guard('run', 'rescore', async () => {
     const user = await requireUser();
     const runId = str(input.runId, 'Run'), reason = str(input.reason, 'Reason', 2000);
     if (reason.length < 10) throw new Error('Say why in a sentence: the judge reads it.');
@@ -473,7 +624,8 @@ async function batchesOf(kind: Deletable, id: string) {
 
 /** What a delete would take with it, for the confirmation. */
 export async function deleteUsage(kind: Deletable, id: string) {
-  return run(async () => {
+  return guard('run', 'read', async () => {
+    await requirePermission(kind as Resource, 'read');
     const k = oneOf(kind, ['agent', 'suite', 'sheet', 'batch', 'run'] as const, 'Kind'), key = str(id, 'Id');
     const [runs, batches] = await Promise.all([runsOf(k, key), batchesOf(k, key)]);
     return { runs: k === 'run' ? 0 : runs.length, batches: k === 'batch' ? 0 : batches.length, live: runs.some((r) => LIVE.includes(r.status)) };
@@ -483,7 +635,8 @@ export async function deleteUsage(kind: Deletable, id: string) {
 export async function agentUsage(id: string) { return deleteUsage('agent', id); }
 
 export async function deleteItem(input: { kind: Deletable; id: string; alsoOnPlatform?: boolean }) {
-  return run(async () => {
+  return guard('run', 'read', async () => {
+    await requirePermission(input.kind as Resource, 'delete');
     const kind = oneOf(input.kind, ['agent', 'suite', 'sheet', 'batch', 'run'] as const, 'Kind'), id = str(input.id, 'Id');
     const runs = await runsOf(kind, id);
     if (runs.some((r) => LIVE.includes(r.status))) throw new Error('A run that uses this is still going. Stop it first.');
@@ -510,10 +663,21 @@ export async function deleteItem(input: { kind: Deletable; id: string; alsoOnPla
     return `Deleted${others}.${note}`;
   }, ['/agents', '/runs', '/run', '/suites', '/sheets', '/batches', '/']);
 }
+/** Deletes several runs (with recordings). Runs still in progress are skipped and reported. */
+export async function deleteRuns(ids: string[]) {
+  return guard('run', 'delete', async () => {
+    if (!Array.isArray(ids) || !ids.length) throw new Error('Select at least one run.');
+    const rows = await db.selectFrom('runs').select(['id', 'status']).where('id', 'in', ids.slice(0, 500).map(String)).execute();
+    const live = rows.filter((r) => LIVE.includes(r.status)), gone = rows.filter((r) => !LIVE.includes(r.status)).map((r) => r.id);
+    if (gone.length) await db.deleteFrom('runs').where('id', 'in', gone).execute();
+    for (const r of gone) rmSync(path.join(process.cwd(), 'data', 'recordings', r), { recursive: true, force: true });
+    return `Deleted ${gone.length} run${gone.length === 1 ? '' : 's'}${live.length ? `; ${live.length} still in progress ${live.length === 1 ? 'was' : 'were'} kept` : ''}.`;
+  }, ['/runs', '/', '/batches']);
+}
 export async function deleteAgent(input: { id: string; alsoOnPlatform?: boolean }) { return deleteItem({ kind: 'agent', ...input }); }
 
 export async function stopRun(id: string) {
-  return run(async () => {
+  return guard('run', 'stop', async () => {
     const runId = str(id, 'Run');
     // Not picked up yet: nothing to score, stop outright. In progress: ask the worker, which ends the sessions, scores what was recorded and then sets 'stopped'.
     await db.updateTable('runs').set({ status: 'stopped', ended_at: now() }).where('id', '=', runId).where('status', '=', 'queued').execute();

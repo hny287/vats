@@ -6,6 +6,8 @@ import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
 import { executeRun, rescoreRun } from './execute';
 import { applyRetention } from './retention';
+import { recordCost } from './cost';
+import { fireDueSchedules } from './scheduler';
 import { judgeFromConfig } from './judge';
 import { checkAlerts, queueReviews } from './alerts';
 import { notify } from '@/lib/server/notify';
@@ -29,7 +31,11 @@ async function limit() {
 
 async function claim(): Promise<string | null> {
   return db.transaction().execute(async (tx) => {
-    const r = await sql<{ id: string }>`select id from runs where status = 'queued' order by created_at for update skip locked limit 1`.execute(tx);
+    // A batch's own "run at once" limit holds alongside the global one: skip its queued runs while that many are in progress.
+    const r = await sql<{ id: string }>`select r.id from runs r left join batches b on b.id = r.batch_id
+      where r.status = 'queued'
+        and (r.batch_id is null or (select count(*) from runs x where x.batch_id = r.batch_id and x.status in ('preparing','connecting','live','collecting','scoring')) < coalesce(b.concurrency, 1000))
+      order by r.created_at for update of r skip locked limit 1`.execute(tx);
     const id = r.rows[0]?.id;
     if (id) await tx.updateTable('runs').set({ status: 'preparing' }).where('id', '=', id).execute();
     return id ?? null;
@@ -48,6 +54,8 @@ async function tick() {
         const [alerts, reviews] = [await checkAlerts(id), await queueReviews(id)];
         if (alerts.length || reviews) console.log(`[run ${id.slice(0, 8)}] ${alerts.length} alert(s), ${reviews} judgment(s) sent for review`);
         await announce(id, alerts).catch((e) => console.error('notify failed', e));
+        // Cost last: platforms finalise it shortly after the call ends, so this may wait a little. Never blocks a run.
+        void recordCost(id).then((c) => c && console.log(`[run ${id.slice(0, 8)}] cost $${c.total.toFixed(4)}${c.complete ? '' : ' (some parts have no price)'}`)).catch((e) => console.error('cost failed', e));
       } catch (e) {
         console.error(`[run ${id.slice(0, 8)}] failed:`, e);
         await db.updateTable('runs').set({ status: 'error', error: (e as Error).message.slice(0, 500), ended_at: new Date().toISOString() }).where('id', '=', id).execute().catch(() => {});
@@ -79,6 +87,7 @@ async function rescores() {
     const newer = r ? await db.selectFrom('runs').select('id').where('target_id', '=', r.target_id).where('created_at', '>', r.created_at as never).executeTakeFirst() : null;
     if (r && !newer) await announce(req.run_id, await checkAlerts(req.run_id)).catch(() => {});
     await db.updateTable('run_rescores').set({ status: 'done', new_score: score, finished_at: new Date().toISOString() }).where('id', '=', req.id).execute();
+    void recordCost(req.run_id, { attempts: 1 }).catch(() => {});
     console.log(`[run ${req.run_id.slice(0, 8)}] rescored: ${prev ?? '—'} → ${score ?? '—'}`);
   } catch (e) {
     console.error(`[run ${req.run_id.slice(0, 8)}] rescore failed:`, e);
@@ -92,6 +101,9 @@ await db.updateTable('runs').set({ status: 'error', error: 'The worker restarted
 await db.updateTable('run_rescores').set({ status: 'queued' }).where('status', '=', 'running').execute();
 console.log('vats worker ready');
 setInterval(() => { void tick().catch((e) => console.error('tick failed', e)); void rescores().catch((e) => console.error('rescore tick failed', e)); }, 1500);
+// Scheduled runs: checked every 30 s.
+setInterval(() => { void fireDueSchedules().catch((e) => console.error('schedules failed', e)); }, 30_000);
+
 // Retention: once at start, then hourly.
 const retain = () => applyRetention().then((r) => { if (r.runsDeleted) console.log(`retention: deleted ${r.runsDeleted} old run(s)`); }).catch((e) => console.error('retention failed', e));
 void retain(); setInterval(retain, 3_600_000);

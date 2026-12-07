@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { Plus } from 'lucide-react';
 import { PageHeader } from '@/components/vats/page-header';
@@ -10,6 +11,7 @@ import { sheetStats } from '@/lib/insights';
 export const dynamic = 'force-dynamic';
 
 export default async function SheetsPage() {
+  await requirePage('sheet', 'read');
   const [sheets, models, runs] = await Promise.all([listSheets(), listModels(), listRuns()]);
   const model = (id?: string) => models.find((m) => m.id === id);
   return (

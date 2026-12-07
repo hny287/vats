@@ -17,6 +17,7 @@ import { Progress } from '@/components/ui/progress';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Slider } from '@/components/ui/slider';
 import { useData } from '@/components/vats/data-context';
+import { SchedulesPanel, type Schedule } from '@/components/vats/schedules-panel';
 import { createBatch } from '@/lib/server/actions';
 import { useRouter } from 'next/navigation';
 
@@ -59,12 +60,13 @@ function NewBatch() {
 }
 
 type Batch = { id: string; name: string; tester: string; suite: string; sheet: string; status: 'running' | 'done'; created: string; done: number; total: number; targets: string[]; scores: Record<string, number | null> };
-export function BatchesView({ batches: BATCHES }: { batches: Batch[] }) {
+export function BatchesView({ batches: BATCHES, schedules }: { batches: Batch[]; schedules: Schedule[] }) {
   const { agent, suite, sheet } = useData();
   const targetName = (id: string) => agent(id).name;
   return (
     <>
       <PageHeader title="Batches" description="Run one suite against many targets, or repeat a pair, in one go. Runs in a batch go at the same time." actions={<NewBatch />} />
+      <div className="px-4 pt-4 md:px-8 md:pt-8"><SchedulesPanel schedules={schedules} /></div>
       <div className="grid gap-4 p-4 md:p-8 lg:grid-cols-2 2xl:grid-cols-3">
         {BATCHES.length === 0 && <p className="text-muted-foreground">No batches yet.</p>}
         {BATCHES.map((b) => (

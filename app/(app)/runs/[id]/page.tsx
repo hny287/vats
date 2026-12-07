@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/vats/page-header';
@@ -17,6 +18,7 @@ import { RescoreButton, RescoreHistory } from '@/components/vats/rescore';
 export const dynamic = 'force-dynamic';
 
 export default async function RunPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePage('run', 'read');
   const { id } = await params;
   const r = await getRun(id);
   if (!r) notFound();

@@ -6,6 +6,7 @@ import { AsciiBg } from '@/components/site/ascii-bg';
 import { ThemeToggle } from '@/components/site/nav';
 import { SITE_THEME } from '@/components/site/style';
 import { RunTimeline } from '@/components/site/visuals';
+import { SOCIAL } from '@/lib/server/better-auth';
 import { LoginForm } from './login-form';
 
 export const dynamic = 'force-dynamic';
@@ -13,9 +14,10 @@ export const metadata = { title: 'Sign in · VATS' };
 
 const Logo = () => <Link href="/" className="flex items-center gap-2 font-medium"><AudioLines className="size-5 text-primary" aria-hidden /> VATS</Link>;
 
-export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string }> }) {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ next?: string; reset?: string; error?: string }> }) {
   if (await currentUser()) redirect('/');
-  const { next } = await searchParams;
+  const { next, reset, error } = await searchParams;
+  const notice = reset ? 'Password changed. Sign in with the new one.' : error ? 'That account isn’t set up for this sign-in. Ask an admin to add you first.' : undefined;
   return (
     <div className={`${SITE_THEME} grid lg:grid-cols-[1.15fr_1fr]`}>
       {/* brand side: headline on top, the example run over the glow below. Hidden on phones. */}
@@ -39,7 +41,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
           </div>
         </header>
         <div className="grid flex-1 place-items-center px-6 pb-16">
-          <LoginForm mode={(await hasUsers()) ? 'login' : 'setup'} next={next ?? '/'} />
+          <LoginForm mode={(await hasUsers()) ? 'login' : 'setup'} next={next ?? '/'} social={SOCIAL} notice={notice} />
         </div>
       </main>
     </div>

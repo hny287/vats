@@ -1,10 +1,10 @@
 import { db } from '@/lib/server/db';
-import { currentUser } from '@/lib/server/auth';
+import { can, currentUser } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET(_: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!(await currentUser())) return Response.json({ error: 'Not signed in.' }, { status: 401 });
+  if (!can(await currentUser(), 'run', 'read')) return Response.json({ error: 'Not signed in.' }, { status: 401 });
   const { id } = await params;
   const run = await db.selectFrom('runs').select(['status', 'started_at', 'snapshot', 'score', 'stop_requested_at']).where('id', '=', id).executeTakeFirst();
   if (!run) return Response.json({ error: 'No such run.' }, { status: 404 });

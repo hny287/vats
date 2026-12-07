@@ -78,6 +78,12 @@ export const retell: PlatformAdapter = {
     if (cur?.response_engine?.llm_id) await http('Retell', `${BASE}/delete-retell-llm/${encodeURIComponent(cur.response_engine.llm_id)}?force_delete=true`, { method: 'DELETE', headers: auth(c) }).catch(() => {});
   },
   async openSession(c, i) {
+    // Retell's per-call override cannot change the prompt, so a tester's briefing only arrives through {{briefing}}.
+    // Fail before any call is placed (no minutes spent) when an imported tester's prompt lacks it.
+    if (i.role === 'tester' && i.briefing) {
+      const prompt = String(((i.agent.config as { retell_llm?: { general_prompt?: string } }).retell_llm?.general_prompt) ?? '');
+      if (!prompt.includes('{{briefing}}')) throw new Error('This Retell tester cannot receive the test cases: Retell does not allow changing the prompt per call. Add {{briefing}} to its prompt on Retell (where the cases should go), then press Refetch on the agent, and run again.');
+    }
     const call = await http<{ call_id: string; access_token: string; ice_servers?: { urls: string | string[]; username?: string; credential?: string }[] }>('Retell', `${BASE}/v3/create-web-call`, {
       method: 'POST', headers: auth(c),
       json: { agent_id: i.agent.remoteId, metadata: { vats_run_id: i.runId, role: i.role }, retell_llm_dynamic_variables: { briefing: i.briefing ?? '', marker_token: i.markers?.token ?? '', run_id: i.runId } },
@@ -91,6 +97,11 @@ export const retell: PlatformAdapter = {
       },
       hangUp: async (sessionId) => { await fetch(`${signal}/${encodeURIComponent(sessionId)}`, { method: 'DELETE', headers: { authorization: `Bearer ${call.access_token}` }, signal: AbortSignal.timeout(5000) }).catch(() => {}); },
     });
+  },
+  async callCost(c, callId) {
+    // Retell reports call_cost.combined_cost in cents, once the call has ended.
+    const r = await http<{ call_status?: string; call_cost?: { combined_cost?: number } }>('Retell', `${BASE}/v2/get-call/${encodeURIComponent(callId)}`, { headers: auth(c) });
+    return r.call_status === 'ended' && typeof r.call_cost?.combined_cost === 'number' ? r.call_cost.combined_cost / 100 : null;
   },
   async fetchTranscript(c, callId) {
     for (let k = 0; k < 6; k++) {

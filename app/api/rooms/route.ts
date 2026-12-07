@@ -1,10 +1,10 @@
 import { RoomServiceClient } from 'livekit-server-sdk';
-import { currentUser } from '@/lib/server/auth';
+import { can, currentUser } from '@/lib/server/auth';
 
 export const dynamic = 'force-dynamic';
 
 export async function GET() {
-  if (!(await currentUser())) return Response.json({ error: 'Not signed in.' }, { status: 401 });
+  if (!can(await currentUser(), 'run', 'read')) return Response.json({ error: 'Not signed in.' }, { status: 401 });
   const url = process.env.LIVEKIT_URL, key = process.env.LIVEKIT_API_KEY, secret = process.env.LIVEKIT_API_SECRET;
   if (!url || !key || !secret) return Response.json({ up: false, error: 'LiveKit is not configured.', rooms: [] });
   const svc = new RoomServiceClient(url.replace(/^ws/, 'http'), key, secret);

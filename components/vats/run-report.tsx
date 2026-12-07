@@ -33,6 +33,20 @@ export type RunDetail = {
 const sec = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
+type Cost = { sides?: { side: string; platform: string; usd: number | null }[]; judge?: { usd: number | null; calls: number }; total?: number; complete?: boolean };
+const usd = (n: number) => (n >= 0.01 || n === 0 ? `$${n.toFixed(2)}` : `$${n.toFixed(4)}`);
+/** Total as charged; marked when a platform gives no price for its side (then left out of the total). */
+function costLine(c: unknown, total: number, minutes: number) {
+  const k = c as Cost | undefined;
+  if (!k?.sides) return `${usd(total)} · ${minutes} min`;
+  return `${usd(k.total ?? total)}${k.complete ? '' : ' + unpriced'} · ${minutes} min`;
+}
+function costParts(c: unknown) {
+  const k = c as Cost | undefined;
+  if (!k?.sides) return null;
+  return [...k.sides.map((s) => `${s.side} ${s.usd === null ? `${s.platform}: no price` : usd(s.usd)}`), `judge ${k.judge?.usd === null ? 'no price' : usd(k.judge?.usd ?? 0)}`].join(' · ');
+}
+
 function Stat({ label, value, unit, hint, tone }: { label: string; value: string; unit?: string; hint?: string; tone?: 'bad' | 'good' }) {
   return (
     <div className="grid content-start gap-1 rounded-lg border bg-background/60 p-4">
@@ -237,8 +251,8 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
               })}
             </div>
             <dl className="flex flex-wrap gap-x-8 gap-y-3 border-t pt-5 text-sm">
-              {([['Length', run.duration], ['Cases', `${d.segments.length} of ${d.cases.length || s.cases.length}${d.segments.some((x) => x.boundary === 'inferred') ? ' · some inferred' : ''}`], ['Turns', String(d.turns.length)], ['Judge', typeof m.judge === 'string' ? m.judge : 'none'], ['Ended', typeof m.endReason === 'string' ? m.endReason : '—'], ['Cost', `$${run.cost.toFixed(2)} · ${run.minutes} min`]] as const).map(([k, v]) => (
-                <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="truncate font-medium">{v}</dd></div>
+              {([['Length', run.duration], ['Cases', `${d.segments.length} of ${d.cases.length || s.cases.length}${d.segments.some((x) => x.boundary === 'inferred') ? ' · some inferred' : ''}`], ['Turns', String(d.turns.length)], ['Judge', typeof m.judge === 'string' ? m.judge : 'none'], ['Ended', typeof m.endReason === 'string' ? m.endReason : '—'], ['Cost', costLine(m.cost, run.cost, run.minutes)]] as const).map(([k, v]) => (
+                <div key={k} className="min-w-0"><dt className="text-xs text-muted-foreground">{k}</dt><dd className="truncate font-medium">{v}</dd>{k === 'Cost' && costParts(m.cost) && <dd className="text-xs text-muted-foreground">{costParts(m.cost)}</dd>}</div>
               ))}
             </dl>
           </div>

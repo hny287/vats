@@ -20,7 +20,7 @@ export default async function AppLayout({ children }: { children: React.ReactNod
   return (
     <DataProvider value={{ agents, connections, suites, sheets, models, runs, alerts, versions, notifications, coverage }}>
     <SidebarProvider>
-      <AppSidebar user={{ name: user.name, email: user.email }} />
+      <AppSidebar user={{ name: user.name, email: user.email, permissions: user.permissions }} />
       <SidebarInset>{children}</SidebarInset>
     </SidebarProvider>
     </DataProvider>

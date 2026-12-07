@@ -1,3 +1,4 @@
+import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
 import { PageHeader } from '@/components/vats/page-header';
@@ -9,6 +10,7 @@ import { getSheet } from '@/lib/server/repo';
 
 
 export default async function SheetPage({ params }: { params: Promise<{ id: string }> }) {
+  await requirePage('sheet', 'read');
   const { id } = await params;
   const h = await getSheet(id);
   if (!h) notFound();

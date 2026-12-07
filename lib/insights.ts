@@ -1,5 +1,6 @@
 import { AGENTS, CONNECTIONS, MODELS, SHEETS, SUITES, platform } from '@/lib/mock';
 import { ALL_RUNS, NOW, dayLabel, type HistRun } from '@/lib/data';
+import { PRICE } from '@/lib/pricing';
 
 function rng(seed: number) {
   let a = seed >>> 0;
@@ -112,12 +113,10 @@ export function connectionStats(idOrConn: string | import('@/lib/mock').Connecti
 }
 
 export type JudgeStat = { calls: number; errors: number; inTok: number; outTok: number; ms: number[]; byDay: Record<string, number> };
-// US dollars per million tokens, list prices; a model without a price shows its tokens but no cost.
-const PRICE: [RegExp, number, number][] = [[/haiku/, 1, 5], [/sonnet/, 3, 15], [/opus/, 5, 25], [/gpt-4\.1-mini|gpt-4o-mini/, 0.4, 1.6], [/gpt-4\.1|gpt-4o/, 2, 8]];
 export function modelStats(id: string | import('@/lib/mock').ModelConfig, stats: Record<string, JudgeStat> = {}) {
   const m = typeof id === 'string' ? MODELS.find((x) => x.id === id)! : id;
   const st = stats[`${m.provider} · ${m.model}`];
-  const price = PRICE.find(([re]) => re.test(m.model));
+  const price = PRICE.find(([re]) => re.test(m.model.toLowerCase()));
   const ms = st ? [...st.ms].sort((a, b) => a - b) : [];
   const series = days(13).map((d) => { const key = new Date(d).toISOString().slice(0, 10); return { day: dayLabel(d), tokens: Math.round((st?.byDay[key] ?? 0) / 1000) }; });
   return {

@@ -21,3 +21,16 @@ export async function queueRun(input: { tester: string; target: string; suite: s
   await db.updateTable('runs').set({ room: sql`'run-' || id` }).where('id', '=', r.id).execute();
   return r.id;
 }
+
+/** A batch: one tester, suite and sheet against several targets, each pair `repeat` times, `concurrency` at once. */
+export async function queueBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number }) {
+  const targets = (Array.isArray(input.targets) ? input.targets : []).map(String).filter(Boolean).slice(0, 20);
+  if (!targets.length) throw new Error('Pick at least one target.');
+  const name = String(input.name ?? '').trim().slice(0, 200);
+  if (!name) throw new Error('Give the batch a name.');
+  const repeat = Math.min(5, Math.max(1, Math.round(Number(input.repeat) || 1))), concurrency = Math.min(8, Math.max(1, Math.round(Number(input.concurrency) || 1)));
+  const b = await db.insertInto('batches').values({ name, tester_id: String(input.tester), suite_id: String(input.suite), sheet_id: String(input.sheet), repeat, concurrency }).returning('id').executeTakeFirstOrThrow();
+  const ids: string[] = [];
+  for (const target of targets) for (let i = 0; i < repeat; i++) ids.push(await queueRun({ tester: input.tester, target, suite: input.suite, sheet: input.sheet, batchId: b.id }));
+  return { id: b.id, runs: ids.length };
+}
