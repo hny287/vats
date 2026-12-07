@@ -4,7 +4,12 @@ import { RecordingPlayer } from '@/components/vats/recording-player';
 import { LiveTimeline } from '@/components/vats/live-timeline';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
-import { RotateCcw, Waypoints } from 'lucide-react';
+import { useRouter } from 'next/navigation';
+import { toast } from 'sonner';
+import { regenerateSummary } from '@/lib/server/actions';
+import { RescoreHistory, type Rescore } from '@/components/vats/rescore';
+import { ChevronDown, ChevronUp, RotateCcw, Waypoints } from 'lucide-react';
+import { AsciiBg } from '@/components/site/ascii-bg';
 import { Bar, ScoreNumber } from '@/components/vats/bits';
 import { BarsChart, CriteriaRadar } from '@/components/vats/charts';
 import { useData } from '@/components/vats/data-context';
@@ -16,6 +21,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetTrigger } from '@/components/ui/sheet';
 import { cn } from '@/lib/utils';
+import { METRICS } from '@/lib/mock';
 import type { HistRun } from '@/lib/data';
 
 export type RunDetail = {
@@ -25,7 +31,7 @@ export type RunDetail = {
   segments: { key: string; start: number; end: number; boundary: 'marker' | 'inferred' }[];
   cases: { key: string; title: string; intent: string; expected: string }[];
   scores: { caseKey: string | null; criterion: string; value: number | null; level: number | null; maxLevel: number | null; evidence: string[]; reasoning: string; confidence: number | null; scored: boolean }[];
-  criteria: { name: string; weight: number; kind: string; scope: string }[];
+  criteria: { name: string; weight: number; kind: string; scope: string; metric?: string | null; rubric?: { bands?: { below: number | null; level: number }[]; levels?: { level: number; label: string }[] } }[];
   sessions: { side: string; platform: string; transport: string | null; joined: string | null; trackSid: string | null; endReason: string | null; hasRecording: boolean }[];
   judgeCalls: { criterion: string; caseKey: string | null; ms: number; model: string; level?: number; confidence?: number; inputTokens?: number | null; outputTokens?: number | null; error?: string }[];
 };
@@ -33,7 +39,7 @@ export type RunDetail = {
 const sec = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
 const num = (v: unknown) => (typeof v === 'number' ? v : null);
 
-type Cost = { sides?: { side: string; platform: string; usd: number | null }[]; judge?: { usd: number | null; calls: number }; total?: number; complete?: boolean };
+type Cost = { sides?: { side: string; platform: string; usd: number | null }[]; judge?: { usd: number | null; calls: number }; summary?: number | null; total?: number; complete?: boolean };
 const usd = (n: number) => (n >= 0.01 || n === 0 ? `$${n.toFixed(2)}` : `$${n.toFixed(4)}`);
 /** Total as charged; marked when a platform gives no price for its side (then left out of the total). */
 function costLine(c: unknown, total: number, minutes: number) {
@@ -44,7 +50,7 @@ function costLine(c: unknown, total: number, minutes: number) {
 function costParts(c: unknown) {
   const k = c as Cost | undefined;
   if (!k?.sides) return null;
-  return [...k.sides.map((s) => `${s.side} ${s.usd === null ? `${s.platform}: no price` : usd(s.usd)}`), `judge ${k.judge?.usd === null ? 'no price' : usd(k.judge?.usd ?? 0)}`].join(' · ');
+  return [...k.sides.map((s) => `${s.side} ${s.usd === null ? `${s.platform}: no price` : usd(s.usd)}`), `judge ${k.judge?.usd === null ? 'no price' : usd(k.judge?.usd ?? 0)}`, ...(k.summary ? [`summary ${usd(k.summary)}`] : [])].join(' · ');
 }
 
 function Stat({ label, value, unit, hint, tone }: { label: string; value: string; unit?: string; hint?: string; tone?: 'bad' | 'good' }) {
@@ -55,6 +61,30 @@ function Stat({ label, value, unit, hint, tone }: { label: string; value: string
       {hint && <span className="text-xs text-muted-foreground">{hint}</span>}
     </div>
   );
+}
+
+type CritDef = { name: string; kind: string; metric?: string | null; rubric?: { bands?: { below: number | null; level: number }[]; levels?: { level: number; label: string }[] } };
+
+/**
+ * What a criterion's 0–100 score means, from the scoring sheet's own rubric (frozen with the run), never guessed:
+ * judged criteria show their lowest and highest level labels; measured ones show what is measured and the bands.
+ */
+function scaleHint(c: CritDef) {
+  const levels = [...(c.rubric?.levels ?? [])].sort((a, b) => a.level - b.level);
+  if (c.kind !== 'measured') return levels.length >= 2 ? `0 = ${levels[0].label} · 100 = ${levels[levels.length - 1].label}` : '0 to 100 by the rubric';
+  const m = METRICS.find((x) => x.id === c.metric), unit = m?.unit === 'ms' ? ' ms' : m?.unit === '%' ? '%' : '';
+  const bands = [...(c.rubric?.bands ?? [])], top = Math.max(0, ...bands.map((b) => b.level));
+  const full = bands.find((b) => b.level === top), zero = bands.find((b) => b.level === 0), prev = bands[bands.indexOf(zero!) - 1];
+  const parts = [full?.below !== null && full?.below !== undefined ? `100 under ${full.below}${unit}` : null, zero && prev?.below !== null && prev?.below !== undefined ? `0 at ${prev.below}${unit} or more` : null].filter(Boolean);
+  return `${m?.label ?? c.metric ?? 'Measured'}${parts.length ? ` · ${parts.join(', ')}` : ''}`;
+}
+/** For a criterion that scored 0: why, from the rubric and the measured value. */
+function failHint(c: CritDef, evidence?: string[]) {
+  const levels = [...(c.rubric?.levels ?? [])].sort((a, b) => a.level - b.level);
+  if (c.kind !== 'measured') return `Failed: ${levels[0]?.label ?? 'lowest level'}`;
+  const v = evidence?.map((e) => e.match(/=\s*(-?[\d.]+)/)?.[1]).find(Boolean);
+  const m = METRICS.find((x) => x.id === c.metric), unit = m?.unit === 'ms' ? ' ms' : '';
+  return `Failed: measured ${v ?? '?'}${unit} · ${scaleHint(c)}`;
 }
 
 /** A case in the side panel: criteria on the left; the transcript on the right with the judge's evidence highlighted in place. */
@@ -140,12 +170,13 @@ function ScorePill({ value }: { value: number | null }) {
 }
 
 /** A rubric level as pips, e.g. 3 of 4. */
-function Pips({ x }: { x: { scored: boolean; level: number | null; maxLevel: number | null; value: number | null } }) {
-  if (!x.scored || !x.maxLevel) return <span className="text-xs text-muted-foreground">not scored</span>;
+function Pips({ x }: { x: { scored: boolean; level: number | null; maxLevel: number | null; value: number | null; reasoning?: string } }) {
+  if (!x.scored || !x.maxLevel) return <span className="text-xs text-muted-foreground">{/^Not tested here/.test(x.reasoning ?? "") ? "not tested" : "not scored"}</span>;
   return (
     <span className="flex items-center gap-1" aria-label={`level ${x.level} of ${x.maxLevel}`}>
-      {Array.from({ length: x.maxLevel }, (_, i) => <span key={i} className={cn('h-2 w-4 rounded-full', i < (x.level ?? 0) ? ((x.value ?? 0) < 50 ? 'bg-destructive' : 'bg-primary') : 'bg-muted')} />)}
-      <span className="ml-1 w-7 text-right font-mono text-xs text-muted-foreground">{x.level}/{x.maxLevel}</span>
+      {/* Level 0 = failed: empty pips in light red and the count in red, so a zero stands out. */}
+      {Array.from({ length: x.maxLevel }, (_, i) => <span key={i} className={cn('h-2 w-4 rounded-full', i < (x.level ?? 0) ? ((x.value ?? 0) < 50 ? 'bg-destructive' : 'bg-primary') : x.level === 0 ? 'bg-destructive/25' : 'bg-muted')} />)}
+      <span className={cn('ml-1 w-7 text-right font-mono text-xs', x.level === 0 ? 'font-semibold text-destructive' : 'text-muted-foreground')}>{x.level}/{x.maxLevel}</span>
     </span>
   );
 }
@@ -186,7 +217,76 @@ function ScoreRing({ value }: { value?: number }) {
   );
 }
 
-export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
+type Summary = { overview: string; wentWell: { point: string; cases: string[] }[]; wentWrong: { point: string; cases: string[] }[];
+  improvements: { change: string; why: string; cases: string[]; priority: 'high' | 'medium' | 'low' }[]; model: string; at: string; inTok: number; outTok: number };
+
+/** The run in words: an overview, a table of criteria, what went well and wrong, and what to change in the agent. */
+function SummaryCard({ runId, summary, crit, runLevel, worst, canRegenerate }: {
+  runId: string; summary?: Summary; crit: CritDef[]; runLevel: { criterion: string; value: number | null; scored: boolean; evidence?: string[] }[];
+  worst: Record<string, { caseKey: string; value: number } | undefined>; canRegenerate: boolean;
+}) {
+  const router = useRouter();
+  const { when } = useData();
+  const [busy, setBusy] = useState(false);
+  // Closable; the choice is remembered in this browser for every run.
+  const [open, setOpen] = useState(true);
+  useEffect(() => { setOpen(localStorage.getItem('vats.summary.open') !== '0'); }, []);
+  const toggle = () => setOpen((o) => { localStorage.setItem('vats.summary.open', o ? '0' : '1'); return !o; });
+  const regen = async () => { setBusy(true); const r = await regenerateSummary(runId); setBusy(false); if (!r.ok) toast.error(r.error); else { toast.success(`Summary written (${r.data?.inTok} + ${r.data?.outTok} tokens)`); router.refresh(); } };
+  const tags = (cs: string[]) => cs.length ? <span className="ml-1 font-mono text-xs text-muted-foreground">{cs.join(', ')}</span> : null;
+  const PRI = { high: 'bg-destructive/10 text-destructive', medium: 'bg-warn/15 text-warn', low: 'bg-muted text-muted-foreground' } as const;
+  return (
+    <Card className="relative isolate gap-0 overflow-hidden py-0">
+      {/* The site's hero ASCII glow, in the bottom-right corner, fading out towards the top-left. */}
+      {/* Wider than the card and centred near its bottom-right corner, so the card's edge clips it (no hard box edges);
+          the top and the left fade out softly. */}
+      {/* Only while open: closed, the card is one line tall and the glow would squash into a stripe. */}
+      {open && <AsciiBg variant="hero" className="top-[35%] -right-[25%] left-[35%] [mask-composite:intersect] [mask-image:linear-gradient(to_bottom,transparent,black_55%),linear-gradient(to_right,transparent,black_45%)]" />}
+      <div className={cn('flex flex-wrap items-start justify-between gap-3 p-6 lg:px-8', open && 'border-b')}>
+        <div className="grid gap-1"><h2 className="text-xl font-semibold">Summary</h2>
+          {summary && <p className="text-xs text-muted-foreground">Written by {summary.model} from the scores and the judge&apos;s reasoning · {when(summary.at)} · {summary.inTok.toLocaleString('en-US')} + {summary.outTok.toLocaleString('en-US')} tokens</p>}</div>
+        <div className="flex gap-2">
+          {open && canRegenerate && <Button variant="outline" size="sm" disabled={busy} onClick={regen}><RotateCcw /> {busy ? 'Writing…' : summary ? 'Regenerate' : 'Write summary'}</Button>}
+          <Button variant="ghost" size="sm" onClick={toggle} aria-expanded={open} aria-controls="run-summary">{open ? <><ChevronUp /> Hide</> : <><ChevronDown /> Show summary</>}</Button>
+        </div>
+      </div>
+      {open && <div id="run-summary" className="grid gap-6 p-6 lg:px-8">
+        {summary ? <p className="max-w-4xl text-base leading-relaxed">{summary.overview}</p> : <p className="text-sm text-muted-foreground">No summary yet. New runs get one automatically when they are scored.</p>}
+        <Table>
+          <TableHeader><TableRow><TableHead>Criterion</TableHead><TableHead className="text-right">Score</TableHead><TableHead>What it means</TableHead><TableHead>Worst case</TableHead></TableRow></TableHeader>
+          <TableBody>{crit.map((c) => {
+            const r = runLevel.find((x) => x.criterion === c.name), w = worst[c.name], zero = r?.scored && r.value === 0;
+            return (
+              <TableRow key={c.name} className={cn(zero && 'bg-destructive/10')}>
+                <TableCell className="font-medium">{c.name}</TableCell>
+                <TableCell className="text-right"><ScoreNumber value={r?.scored ? r.value ?? undefined : undefined} /></TableCell>
+                <TableCell className={cn('text-sm whitespace-normal', zero ? 'font-medium text-destructive' : 'text-muted-foreground')}>{r?.scored ? (zero ? failHint(c, r.evidence) : scaleHint(c)) : 'not scored'}</TableCell>
+                <TableCell className="font-mono text-xs">{w ? `${w.caseKey} · ${w.value}` : '—'}</TableCell>
+              </TableRow>
+            );
+          })}</TableBody>
+        </Table>
+        {summary && <div className="grid gap-6 lg:grid-cols-2">
+          <section className="grid content-start gap-2"><h3 className="text-sm font-medium text-ok">What went well</h3>
+            {summary.wentWell.length ? <ul className="grid gap-1.5 text-sm">{summary.wentWell.map((x, i) => <li key={i} className="border-l-2 border-ok pl-3">{x.point}{tags(x.cases)}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nothing stood out.</p>}</section>
+          <section className="grid content-start gap-2"><h3 className="text-sm font-medium text-destructive">What went wrong</h3>
+            {summary.wentWrong.length ? <ul className="grid gap-1.5 text-sm">{summary.wentWrong.map((x, i) => <li key={i} className="border-l-2 border-destructive pl-3">{x.point}{tags(x.cases)}</li>)}</ul> : <p className="text-sm text-muted-foreground">Nothing failed.</p>}</section>
+        </div>}
+        {summary && summary.improvements.length > 0 && <section className="grid gap-2"><h3 className="text-sm font-medium">Improvements for the agent</h3>
+          <Table>
+            <TableHeader><TableRow><TableHead>Priority</TableHead><TableHead>Change</TableHead><TableHead>Why</TableHead><TableHead>Cases</TableHead></TableRow></TableHeader>
+            <TableBody>{[...summary.improvements].sort((a, b) => ['high', 'medium', 'low'].indexOf(a.priority) - ['high', 'medium', 'low'].indexOf(b.priority)).map((x, i) => (
+              <TableRow key={i}><TableCell className="align-top"><span className={cn('rounded-full px-2 py-0.5 text-xs font-medium', PRI[x.priority])}>{x.priority}</span></TableCell>
+                <TableCell className="align-top text-sm whitespace-normal">{x.change}</TableCell><TableCell className="align-top text-sm whitespace-normal text-muted-foreground">{x.why}</TableCell>
+                <TableCell className="align-top font-mono text-xs">{x.cases.join(', ') || 'call'}</TableCell></TableRow>
+            ))}</TableBody>
+          </Table></section>}
+      </div>}
+    </Card>
+  );
+}
+
+export function RunReport({ run, d, rescores = [], brief }: { run: HistRun; d: RunDetail; rescores?: Rescore[]; brief?: { mode: string; text: string } }) {
   const { runs, agent, suite, sheet } = useData();
   const t = agent(run.tester), g = agent(run.target), s = suite(run.suite), h = sheet(run.sheet);
   const [turnFilter, setTurnFilter] = useState('all');
@@ -214,6 +314,8 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
       {notJudged && <Alert><AlertTitle>Judged criteria were not scored</AlertTitle><AlertDescription>No judge model was configured for this run, so only measured criteria count toward the score. Add one on <Link className="underline" href="/providers">Scorer models</Link>, then run again.</AlertDescription></Alert>}
       {typeof m.endReason === 'string' && m.endReason.startsWith('error') && <Alert variant="destructive"><AlertTitle>Ended with an error</AlertTitle><AlertDescription>{m.endReason}</AlertDescription></Alert>}
 
+      <SummaryCard runId={run.id} summary={(m as { summary?: Summary }).summary} crit={crit} runLevel={runLevel} canRegenerate
+        worst={Object.fromEntries(crit.map((c) => { const xs = d.scores.filter((x) => x.criterion === c.name && x.caseKey && x.scored && x.value !== null).sort((a, b) => a.value! - b.value!); return [c.name, xs[0] ? { caseKey: xs[0].caseKey!, value: xs[0].value! } : undefined]; }))} />
       {/* first section: verdict, criteria and shape in one summary */}
       <Card className="gap-0 py-0">
         <div className="flex flex-wrap items-center gap-6 p-6 lg:px-8">
@@ -238,13 +340,14 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
         <div className="grid gap-8 border-t p-6 lg:grid-cols-[minmax(0,1fr)_320px] lg:px-8">
           <div className="grid content-start gap-6">
             <div className="grid gap-4">
-              <p className="text-sm font-medium">By criterion</p>
+              <p className="text-sm font-medium">By criterion <span className="font-normal text-muted-foreground">· 0 to 100, higher is better</span></p>
               {crit.map((c) => {
                 const r = runLevel.find((x) => x.criterion === c.name);
                 return (
-                  <div key={c.name} className="grid grid-cols-[minmax(0,1fr)_44px] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)_44px]">
-                    <span className="truncate text-sm">{c.name}<span className="block text-xs text-muted-foreground">{c.weight ? `${c.kind} · weight ${c.weight}` : ''}</span></span>
-                    {r?.scored ? <Bar value={r.value ?? 0} className="order-3 col-span-2 h-2.5 sm:order-none sm:col-span-1" /> : <span className="order-3 col-span-2 text-xs text-muted-foreground sm:order-none sm:col-span-1">not scored</span>}
+                  // A criterion that scored 0 failed outright: highlighted so it can't be missed (an empty bar is easy to overlook).
+                  <div key={c.name} className={cn('grid grid-cols-[minmax(0,1fr)_44px] items-center gap-x-4 gap-y-1.5 sm:grid-cols-[minmax(0,220px)_minmax(0,1fr)_44px]', r?.scored && r.value === 0 && '-mx-3 border-l-4 border-destructive bg-destructive/10 px-3 py-2')}>
+                    <span className="min-w-0 text-sm"><span className="block truncate">{c.name}</span><span className={cn('block text-xs', r?.scored && r.value === 0 ? 'font-medium text-destructive' : 'text-muted-foreground')}>{r?.scored && r.value === 0 ? failHint(c, r.evidence) : scaleHint(c)}{c.weight ? ` · weight ${c.weight}` : ''}</span></span>
+                    {r?.scored ? (r.value === 0 ? <span aria-hidden className="order-3 col-span-2 h-2.5 rounded-full bg-destructive/25 sm:order-none sm:col-span-1" /> : <Bar value={r.value ?? 0} className="order-3 col-span-2 h-2.5 sm:order-none sm:col-span-1" />) : <span className="order-3 col-span-2 text-xs text-muted-foreground sm:order-none sm:col-span-1">{d.scores.some((x) => x.criterion === c.name && x.caseKey) && d.scores.filter((x) => x.criterion === c.name && x.caseKey).every((x) => /^Not tested here/.test(x.reasoning)) ? 'not tested in any case' : 'not scored'}</span>}
                     <span className="text-right text-base"><ScoreNumber value={r?.scored ? r.value ?? undefined : undefined} /></span>
                   </div>
                 );
@@ -343,7 +446,7 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
 
       <Tabs defaultValue="turns">
         <TabsList variant="default" className="h-auto max-w-full flex-wrap justify-start gap-1 rounded-lg border bg-muted/40 p-1">
-          {([['turns', 'Turns', d.turns.length], ['latency', 'Latency', lat.length], ['judge', 'Judge calls', d.judgeCalls.length], ['inputs', 'Inputs', null]] as const).map(([v, label, n]) => (
+          {([['turns', 'Turns', d.turns.length], ['latency', 'Latency', lat.length], ['judge', 'Judge calls', d.judgeCalls.length], ['inputs', 'Inputs', null], ['meta', 'Meta', rescores.length || null]] as const).map(([v, label, n]) => (
             <TabsTrigger key={v} value={v} className="h-9 flex-none rounded-md px-4 data-active:font-medium data-active:shadow-sm">{label}{n !== null && <span className="ml-1.5 rounded-full bg-muted px-1.5 text-[11px] font-normal tabular-nums text-muted-foreground">{n}</span>}</TabsTrigger>
           ))}
         </TabsList>
@@ -402,6 +505,16 @@ export function RunReport({ run, d }: { run: HistRun; d: RunDetail }) {
           </Card>
         </TabsContent>
 
+        {/* Kept mounted while hidden: it refreshes the page while a rescore is running, whichever tab is open. */}
+        <TabsContent value="meta" forceMount className="grid gap-6 data-[state=inactive]:hidden">
+          {brief && (
+            <Card>
+              <CardHeader><CardTitle>What the tester was told about the target</CardTitle><CardDescription>{brief.mode === 'off' ? 'Nothing: the tester only got its test cases.' : brief.mode === 'full' ? 'Opening line, role and the target\'s full instructions.' : 'Opening line and role.'} Chosen when the run was started, under &ldquo;Tell the tester about the target&rdquo;.</CardDescription></CardHeader>
+              {brief.text && <CardContent><pre className="max-h-96 overflow-auto bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{brief.text}</pre></CardContent>}
+            </Card>
+          )}
+          {rescores.length ? <RescoreHistory items={rescores} /> : <p className="text-sm text-muted-foreground">This run has not been rescored. Use Rescore at the top of the page to score it again with a reason.</p>}
+        </TabsContent>
         <TabsContent value="inputs">
           <Card>
             <CardHeader><CardTitle>Inputs, frozen at start</CardTitle><CardDescription>Later edits to these don&apos;t change this report.</CardDescription></CardHeader>

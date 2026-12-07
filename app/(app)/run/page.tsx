@@ -16,6 +16,7 @@ import { Alert, AlertDescription, AlertTitle } from '@/components/ui/alert';
 import { platform } from '@/lib/mock';
 import { useData } from '@/components/vats/data-context';
 import { createRun } from '@/lib/server/actions';
+import { BRIEF_MODES, type BriefMode } from '@/lib/target-brief';
 import { useSearchParams } from 'next/navigation';
 import { Suspense } from 'react';
 
@@ -56,6 +57,7 @@ function RunTest() {
   const [tester, setTester] = useState(testers[0]?.id ?? '');
   const [target, setTarget] = useState(targets.find((a) => a.reachable)?.id ?? targets[0]?.id ?? '');
   const [suiteId, setSuite] = useState(sp.get('suite') ?? suites[0]?.id ?? '');
+  const [brief, setBrief] = useState<BriefMode>('role');
   const [sheetId, setSheet] = useState(sp.get('sheet') ?? sheets[0]?.id ?? '');
 
   const t = testers.find((a) => a.id === tester);
@@ -83,7 +85,7 @@ function RunTest() {
 
   const start = async () => {
     setBusy(true);
-    const r = await createRun({ tester, target, suite: suiteId, sheet: sheetId });
+    const r = await createRun({ tester, target, suite: suiteId, sheet: sheetId, brief });
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success('Run queued', { description: 'It starts once the run worker is connected.' });
@@ -116,6 +118,16 @@ function RunTest() {
                 <div className="flex items-center justify-between gap-2"><RoleBadge role="target" /><PlatformBadge id={g.platform} /></div>
                 <Picker label="Target agent" value={target} onChange={setTarget} items={targets.map((a) => ({ id: a.id, name: a.name, meta: platform(a.platform).label }))} />
                 <p className="text-xs text-muted-foreground">{joins(g.platform)} · version recorded with the run</p>
+              </div>
+            </CardContent>
+            <CardContent className="grid gap-2 border-t pt-4 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)] sm:items-center">
+              <div className="grid gap-0.5"><Label htmlFor="brief">Tell the tester about the target</Label><span className="text-xs text-muted-foreground">Added to the tester&apos;s instructions for this run. Shown on the run page.</span></div>
+              <div className="grid gap-1">
+                <Select value={brief} onValueChange={(v) => setBrief(v as BriefMode)}>
+                  <SelectTrigger id="brief" className="w-full"><SelectValue /></SelectTrigger>
+                  <SelectContent>{BRIEF_MODES.map(([v, l]) => <SelectItem key={v} value={v}>{l}</SelectItem>)}</SelectContent>
+                </Select>
+                <span className="text-xs text-muted-foreground">{BRIEF_MODES.find(([v]) => v === brief)?.[2]}</span>
               </div>
             </CardContent>
           </Card>

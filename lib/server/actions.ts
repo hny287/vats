@@ -341,7 +341,7 @@ export async function deleteAlertRule(id: string) {
 }
 export async function saveSetting(key: SettingKey, raw: Record<string, unknown>) {
   return guard('settings', 'manage', async () => {
-    oneOf(key, ['workspace', 'run_defaults', 'retention', 'security', 'scoring', 'cost'] as const, 'Setting');
+    oneOf(key, ['workspace', 'run_defaults', 'retention', 'security', 'scoring', 'cost', 'rooms'] as const, 'Setting');
     if (json(raw).length > 20000) throw new Error('Setting is too large.');
     const value = cleanSetting(key, raw);
     await db.insertInto('settings').values({ key, value: json(value) }).onConflict((oc) => oc.column('key').doUpdateSet({ value: json(value), updated_at: now() })).execute();
@@ -558,10 +558,10 @@ export async function revokeApiKey(id: string) {
 }
 
 /* Runs */
-export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string }) {
+export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string; brief?: 'off' | 'role' | 'full' }) {
   return guard('run', 'create', () => queueRun(input), ['/runs', '/'], 'Started a run');
 }
-export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number }) {
+export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: 'off' | 'role' | 'full' }) {
   return guard('batch', 'create', () => queueBatch(input), ['/batches', '/runs'], `Started batch “${input.name}”`);
 }
 /* Scheduled runs */
@@ -606,6 +606,16 @@ export async function runScheduleNow(id: string) {
     return b.id;
   }, ['/batches', '/runs'], async () => `Ran schedule “${await nameOf('schedules', id)}” now`);
 }
+/** Run page → Summary → Regenerate: write the run's summary again with the judge model (one model call). */
+export async function regenerateSummary(runId: string) {
+  return guard('run', 'rescore', async () => {
+    const { writeSummary } = await import('@/lib/server/summary');
+    const r = await writeSummary(str(runId, 'Run'));
+    if (!r) throw new Error('No judge model is configured, so a summary cannot be written.');
+    return { inTok: r.inTok, outTok: r.outTok };
+  }, ['/runs'], `Regenerated the summary of run ${runId.slice(0, 8)}`);
+}
+
 export async function rescoreRun(input: { runId: string; reason: string }) {
   return guard('run', 'rescore', async () => {
     const user = await requireUser();

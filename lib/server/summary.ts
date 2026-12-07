@@ -1,0 +1,60 @@
+// The run summary: an overview, strengths, problems and improvements, written by the judge model from the run's
+// results (scores, the judge's reasoning, measurements). Not the audio, not the full transcript.
+// Written after every run and rescore (worker) and on demand (Regenerate on the run page). Saved as runs.metrics.summary.
+import { Agent } from '@mastra/core/agent';
+import { sql } from 'kysely';
+import { z } from 'zod';
+import { db } from '@/lib/server/db';
+import { buildModel, pickLlm } from '@/lib/server/llm';
+import { tokenCost } from '@/lib/pricing';
+import { setting } from '@/lib/server/settings';
+
+const SUMMARY = z.object({
+  overview: z.string().describe('3–5 plain sentences: what was tested, how the agent did overall and why, how the call ended. Name the biggest problem. No score numbers beyond the overall one.'),
+  wentWell: z.array(z.object({ point: z.string().describe('One short sentence.'), cases: z.array(z.string()).describe('Case keys it applies to, e.g. ["c1"]; empty for the whole call.') })).max(5),
+  wentWrong: z.array(z.object({ point: z.string().describe('One short sentence.'), cases: z.array(z.string()) })).max(6),
+  improvements: z.array(z.object({
+    change: z.string().describe('A concrete change to the agent (its prompt, settings or flow), imperative, one sentence.'),
+    why: z.string().describe('What in this run shows it is needed, with a short quote or number.'),
+    cases: z.array(z.string()).describe('Case keys it would fix.'),
+    priority: z.enum(['high', 'medium', 'low']),
+  })).max(6),
+});
+export type RunSummary = z.infer<typeof SUMMARY> & { model: string; at: string; inTok: number; outTok: number; usd: number | null };
+
+const INSTRUCTIONS = [
+  'You write the summary of an automated test of a voice agent (the TARGET), for the team that builds it.',
+  'You get the test cases, every criterion score with the judge\'s reasoning, and measurements. Scores are 0–100, higher is better.',
+  'A case marked "not reached" never happened because the call ended first. A criterion marked "not tested" in a case was not exercised there: it is neither a pass nor a fail.',
+  'Be specific and factual: only claim what the results show. Prefer the judge\'s quotes as evidence. Improvements must be changes the team can make to the target agent, not to the test.',
+  'Plain language, no jargon, no marketing tone.',
+].join('\n');
+
+export async function writeSummary(runId: string): Promise<RunSummary | null> {
+  const run = await db.selectFrom('runs').innerJoin('agents as g', 'g.id', 'runs.target_id').innerJoin('scoring_sheets as s', 's.id', 'runs.sheet_id')
+    .select(['runs.score', 'runs.status', 'runs.metrics', 'runs.snapshot', 'g.name as target', 's.judge_model_id']).where('runs.id', '=', runId).executeTakeFirst();
+  if (!run) return null;
+  const pick = await pickLlm(run.judge_model_id);
+  if (!pick) return null;
+  const m = (run.metrics ?? {}) as Record<string, any>;
+  const cases = ((run.snapshot as { cases?: { key: string; title: string; intent: string; expected: string }[] }).cases ?? []);
+  const scores = await db.selectFrom('scores').select(['case_key', 'criterion_name', 'value', 'scored', 'reasoning']).where('run_id', '=', runId).orderBy('case_key').orderBy('criterion_name').execute();
+  const missed: string[] = m.coverage?.missed ?? [];
+  const lines = [
+    `TARGET: ${run.target}. Overall score ${run.score ?? 'none'} of 100. Status ${run.status}. Call length ${m.minutes ?? '?'} min, ended because: ${m.endReason ?? 'unknown'}.`,
+    `Measurements: reply latency p50 ${m.p50 ?? '?'} ms, p90 ${m.p90 ?? '?'} ms; long silences by the target ${m.silences ?? '?'}; talk-overs ${m.talkOvers ?? '?'}; turns ${m.turns ?? '?'}.`,
+    '', 'RUN-LEVEL SCORES:',
+    ...scores.filter((s) => !s.case_key).map((s) => `- ${s.criterion_name}: ${s.scored ? s.value : 'not scored'}`),
+    '', 'CASES:',
+    ...cases.map((c) => [
+      `[${c.key}] ${c.title}${missed.includes(c.key) ? ' (NOT REACHED)' : ''}`, `  intent: ${c.intent}`, `  expected: ${c.expected}`,
+      ...scores.filter((s) => s.case_key === c.key).map((s) => `  - ${s.criterion_name}: ${s.scored ? s.value : /^Not tested here/.test(s.reasoning) ? 'not tested' : 'not scored'}. ${s.reasoning.slice(0, 400)}`),
+    ].join('\n')),
+  ].join('\n');
+  const agent = new Agent({ id: `vats-summary-${runId}`, name: 'vats-summary', instructions: INSTRUCTIONS, model: buildModel(pick) as never });
+  const r = await agent.generate(lines, { structuredOutput: { schema: SUMMARY }, maxSteps: 1, modelSettings: { temperature: 0.2 } });
+  const inTok = Number(r.usage?.inputTokens ?? 0), outTok = Number(r.usage?.outputTokens ?? 0);
+  const summary: RunSummary = { ...(r.object as z.infer<typeof SUMMARY>), model: `${pick.provider} · ${pick.model}`, at: new Date().toISOString(), inTok, outTok, usd: tokenCost(pick.model, inTok, outTok, (await setting('cost')).prices) };
+  await db.updateTable('runs').set({ metrics: sql`coalesce(metrics, '{}'::jsonb) || ${JSON.stringify({ summary })}::jsonb` }).where('id', '=', runId).execute();
+  return summary;
+}

@@ -12,7 +12,7 @@ import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { rescoreRun } from '@/lib/server/actions';
 
-type Rescore = { id: string; reason: string; status: string; prev: number | null; next: number | null; error: string | null; at: string; by: string };
+export type Rescore = { id: string; reason: string; status: string; prev: number | null; next: number | null; error: string | null; at: string; by: string };
 
 export function RescoreButton({ runId, busy }: { runId: string; busy: boolean }) {
   const router = useRouter();

@@ -1,3 +1,4 @@
+import { briefMode } from '@/lib/target-brief';
 import { db } from '@/lib/server/db';
 import { apiKey, FINISHED, runView } from '@/lib/server/api-auth';
 import { queueRun } from '@/lib/server/runs';
@@ -25,8 +26,8 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   const auth = await apiKey(req, 'run', 'create');
   if (auth instanceof Response) return auth;
-  const body = (await req.json().catch(() => null)) as { tester?: string; target?: string; suite?: string; sheet?: string; wait?: boolean } | null;
-  if (!body) return Response.json({ error: 'Send JSON: { "tester", "target", "suite", "sheet", "wait"? }' }, { status: 400 });
+  const body = (await req.json().catch(() => null)) as { tester?: string; target?: string; suite?: string; sheet?: string; wait?: boolean; brief?: string } | null;
+  if (!body) return Response.json({ error: 'Send JSON: { "tester", "target", "suite", "sheet", "wait"?, "brief"?: "off" | "role" | "full" }' }, { status: 400 });
   // Each of tester/target/suite/sheet may be an id or the exact name shown in VATS.
   const pick = async (table: 'agents' | 'suites' | 'scoring_sheets', v?: string) => {
     if (!v) return '';
@@ -37,7 +38,7 @@ export async function POST(req: Request) {
     return byName[0]?.id ?? v;
   };
   let id: string;
-  try { id = await queueRun({ tester: await pick('agents', body.tester), target: await pick('agents', body.target), suite: await pick('suites', body.suite), sheet: await pick('scoring_sheets', body.sheet) }); }
+  try { id = await queueRun({ tester: await pick('agents', body.tester), target: await pick('agents', body.target), suite: await pick('suites', body.suite), sheet: await pick('scoring_sheets', body.sheet), brief: briefMode(body.brief) }); }
   catch (e) { return Response.json({ error: (e as Error).message }, { status: 400 }); }
   if (body.wait) {
     const until = Date.now() + 30 * 60_000;

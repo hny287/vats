@@ -1,3 +1,4 @@
+import { db } from '@/lib/server/db';
 import { requirePage } from '@/lib/server/auth';
 import Link from 'next/link';
 import { notFound } from 'next/navigation';
@@ -13,7 +14,7 @@ import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Progress } from '@/components/ui/progress';
 import { AlertTriangle, RotateCcw } from 'lucide-react';
 import { getAgent, getRun, getRunDetail, getSuite, listRescores } from '@/lib/server/repo';
-import { RescoreButton, RescoreHistory } from '@/components/vats/rescore';
+import { RescoreButton } from '@/components/vats/rescore';
 
 export const dynamic = 'force-dynamic';
 
@@ -31,10 +32,12 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const d = finished ? await getRunDetail(r.id).catch(() => null) : null;
   const rescores = finished ? await listRescores(r.id) : [];
   const scorable = !!d && d.turns.length > 0;
+  // What the tester was told about the target for this run (Run test → "Tell the tester about the target"), frozen when queued.
+  const snap = ((await db.selectFrom('runs').select('snapshot').where('id', '=', r.id).executeTakeFirst())?.snapshot ?? {}) as { targetBrief?: string; brief?: string };
 
   return (
     <>
-      <PageHeader crumb={crumb} title={title} description={desc} actions={<><StatusBadge status={r.status} />{scorable && <RescoreButton runId={r.id} busy={rescores.some((x) => x.status === 'queued' || x.status === 'running')} />}{finished && <DeleteButton kind="run" id={r.id} name={`run ${r.id.slice(0, 8)}`} />}</>} />
+      <PageHeader crumb={crumb} title={title} description={desc} actions={<><StatusBadge status={r.status} coverage={r.coverage} />{scorable && <RescoreButton runId={r.id} busy={rescores.some((x) => x.status === 'queued' || x.status === 'running')} />}{finished && <DeleteButton kind="run" id={r.id} name={`run ${r.id.slice(0, 8)}`} />}</>} />
       <div className="p-4 md:p-8">
         {r.status === 'queued' && (
           <Card className="max-w-2xl">
@@ -55,8 +58,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           </div>
         )}
         <div className="grid gap-6">
-          <RescoreHistory items={rescores} />
-          {d && (r.status !== 'error' || scorable) && <RunReport run={r} d={d} />}
+          {d && (r.status !== 'error' || scorable) && <RunReport run={r} d={d} rescores={rescores} brief={snap.brief ? { mode: snap.brief, text: snap.targetBrief ?? '' } : undefined} />}
         </div>
       </div>
     </>

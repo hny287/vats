@@ -10,6 +10,7 @@ const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Ob
 export type CostBreakdown = {
   sides: { side: string; platform: string; usd: number | null; note?: string }[];
   judge: { usd: number | null; calls: number; inTok: number; outTok: number; model: string | null };
+  summary?: number | null;
   total: number;
   /** true when every part had a price; false when a platform does not report one (the total then leaves it out). */
   complete: boolean;
@@ -48,9 +49,12 @@ export async function recordCost(runId: string, { attempts = 6, waitMs = 10_000 
     inTok += Number(p.inputTokens ?? 0); outTok += Number(p.outputTokens ?? 0); model ??= p.model ?? null;
   }
   const judgeUsd = calls.length ? (model ? tokenCost(model, inTok, outTok, prices) : null) : 0;
-  const parts = [...sides.map((s) => s.usd), judgeUsd];
+  // The run summary (lib/server/summary.ts) is one more model call; its tokens are priced the same way.
+  const sum = ((await db.selectFrom('runs').select('metrics').where('id', '=', runId).executeTakeFirst())?.metrics as { summary?: { usd?: number | null } } | null)?.summary;
+  const summaryUsd = sum ? sum.usd ?? null : 0;
+  const parts = [...sides.map((s) => s.usd), judgeUsd, summaryUsd];
   const total = Math.round(parts.reduce<number>((a, b) => a + (b ?? 0), 0) * 10000) / 10000;
-  const out: CostBreakdown = { sides, judge: { usd: judgeUsd, calls: calls.length, inTok, outTok, model }, total, complete: parts.every((p) => p !== null) };
+  const out: CostBreakdown = { sides, judge: { usd: judgeUsd, calls: calls.length, inTok, outTok, model }, summary: summaryUsd, total, complete: parts.every((p) => p !== null) };
   await db.updateTable('runs').set({ cost: String(total), metrics: sql`coalesce(metrics, '{}'::jsonb) || ${JSON.stringify({ cost: out })}::jsonb` }).where('id', '=', runId).execute();
   return out;
 }
