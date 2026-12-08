@@ -4,6 +4,8 @@ import { Button } from '@/components/ui/button';
 import { NavLinks, ThemeToggle } from './nav';
 import { AsciiBg } from './ascii-bg';
 import { SITE_THEME } from './style';
+import { CopyButton } from './copy-button';
+import { VERSION } from '@/lib/version';
 
 
 const nav = [['/product', 'Product'], ['/use-cases', 'Use cases'], ['/integrations', 'Integrations'], ['/docs', 'Docs'], ['/security', 'Security'], ['/faq', 'FAQ']];
@@ -16,12 +18,13 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto flex h-12 max-w-7xl items-center gap-8 px-6">
           <Link href="/" className="flex items-center gap-2 font-medium"><AudioLines className="size-5 text-primary" aria-hidden /> VATS</Link>
           <NavLinks links={nav} className="hidden h-full flex-1 gap-6 text-sm lg:flex" item="flex items-center border-b-2 border-transparent text-muted-foreground transition-colors hover:text-foreground aria-[current=page]:border-primary aria-[current=page]:text-foreground" />
-          <div className="ml-auto flex items-center gap-1 lg:ml-0"><ThemeToggle /><Button asChild variant="ghost" size="sm"><Link href="/login">Sign in</Link></Button></div>
+          <div className="ml-auto flex items-center gap-1 lg:ml-0"><ThemeToggle /><Button asChild size="sm"><Link href="/get-started">Get started <ArrowRight data-icon="inline-end" /></Link></Button></div>
           {/* ponytail: native <details> menu on mobile, no JS */}
           <details className="relative lg:hidden">
             <summary className="grid size-10 cursor-pointer list-none place-items-center" aria-label="Menu"><Menu className="size-5" /></summary>
             <nav aria-label="Mobile" className="absolute right-0 top-11 grid w-48 border bg-background rounded-[10px]">
               {nav.map(([href, label]) => <Link key={href} href={href} className="px-4 py-3 text-sm hover:bg-accent">{label}</Link>)}
+              <Link href="/get-started" className="border-t px-4 py-3 text-sm font-medium text-primary hover:bg-accent">Get started</Link>
             </nav>
           </details>
         </div>
@@ -34,10 +37,10 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
         <div className="mx-auto max-w-7xl px-6 py-12">
           <div className="flex flex-wrap items-center justify-between gap-4">
             <p className="text-2xl font-light">Ready to run a simulation?</p>
-            <Button asChild><Link href="/login">Sign in <ArrowRight data-icon="inline-end" /></Link></Button>
+            <Button asChild><Link href="/get-started">Get started <ArrowRight data-icon="inline-end" /></Link></Button>
           </div>
           <div className="mt-12 flex flex-wrap justify-between gap-4 border-t border-white/15 pt-6 text-sm text-white/70">
-            <span>VATS · Voice Agent Test Simulator</span>
+            <span>VATS · Voice Agent Test Simulator · <Link href="/get-started" className="font-mono hover:text-white">v{VERSION}</Link> · <a href="https://github.com/hny287/vats" target="_blank" rel="noopener noreferrer" className="hover:text-white">GitHub</a> · GPL-3.0</span>
             <nav aria-label="Footer" className="flex flex-wrap gap-6">
               {nav.map(([href, label]) => <Link key={href} href={href} className="hover:text-white">{label}</Link>)}
             </nav>
@@ -88,5 +91,10 @@ export function Tiles({ items, cols = 'sm:grid-cols-2 lg:grid-cols-3' }: { items
 }
 
 export function Code({ children }: { children: string }) {
-  return <pre className="overflow-x-auto rounded-[10px] bg-[#0b0d12] p-6 font-mono text-sm leading-relaxed text-[#f4f4f4] dark:border dark:border-white/15"><code>{children}</code></pre>;
+  return (
+    <div className="relative">
+      <pre className="overflow-x-auto rounded-[10px] bg-[#0b0d12] p-6 pr-24 font-mono whitespace-pre-wrap break-words text-sm leading-relaxed text-[#f4f4f4] dark:border dark:border-white/15"><code>{children}</code></pre>
+      <CopyButton text={children} />
+    </div>
+  );
 }

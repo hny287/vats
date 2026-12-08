@@ -1,13 +1,14 @@
+import { pageMeta } from '@/lib/seo';
 import { C, DocTitle, H2, Note, P, Table, UL } from '@/components/site/docs';
 
-export const metadata = { title: 'LLM and STT providers · Docs · VATS' };
+export const metadata = pageMeta('/docs/models');
 
 export default function Models() {
   return (
     <>
-      <DocTitle title="LLM and STT providers">VATS uses an LLM to judge and to split transcripts into cases, and optionally a speech-to-text provider to transcribe recordings. Add them on the Scorer models page; keys are encrypted at rest.</DocTitle>
+      <DocTitle title="LLM and STT providers">VATS uses an LLM to judge, to split transcripts into cases and to write run summaries, and optionally a speech-to-text provider to transcribe recordings. Add them on the Scorer models page; keys are encrypted at rest.</DocTitle>
 
-      <H2>LLMs (judge and splitter)</H2>
+      <H2>LLMs (judge, splitter and summary)</H2>
       <Table head={['Provider', 'Model field', 'Other fields']} rows={[
         ['Anthropic', 'Model id, e.g. a Claude model', 'API key; base URL optional'],
         ['OpenAI', 'Model id', 'API key; base URL optional'],
@@ -19,7 +20,8 @@ export default function Models() {
       <UL items={[
         'The model chosen on the scoring sheet, if it is enabled and has credentials.',
         'Otherwise the enabled LLM with the highest priority.',
-        'With none configured, judged criteria and the AI splitter are skipped; measured criteria still score.',
+        'With none configured, judged criteria, the AI splitter and the run summary are skipped; measured criteria still score.',
+        'Judge and summary tokens are priced at your rates (Settings → Cost) or the built-in list prices, and added to the run’s cost.',
       ]} />
 
       <H2>Speech to text</H2>

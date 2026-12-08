@@ -1,6 +1,7 @@
+import { pageMeta } from '@/lib/seo';
 import { PageHead } from '@/components/site/shell';
 
-export const metadata = { title: 'Use cases · VATS' };
+export const metadata = pageMeta('/use-cases');
 
 type Case = { intent: string; knows: string; expect: string };
 type UseCase = { id: string; title: string; why: string; tester: string; cases: Case[]; criteria: string[] };
@@ -48,7 +49,7 @@ const USES: UseCase[] = [
   },
   {
     id: 'platforms', title: 'Compare platforms and vendors',
-    why: 'Thinking of moving from one voice platform to another? Build the same agent on both and run one suite and one sheet against each.',
+    why: 'Thinking of moving from one voice platform to another? Build the same agent on both and run one suite and one sheet against each. Check the integrations page first: not every platform’s connector is ready yet.',
     tester: 'The same tester and persona for every target, so only the platform changes.',
     cases: [
       { intent: 'Your top ten real call reasons', knows: 'Whatever each caller would know', expect: 'The outcome your team expects today' },
@@ -57,7 +58,7 @@ const USES: UseCase[] = [
   },
   {
     id: 'monitoring', title: 'Watch agents after launch',
-    why: 'Providers change models and voices under you. Run the suite on a schedule from your own cron or CI, and let regression alerts tell you when something moved.',
+    why: 'Providers change models and voices under you. Run the suite on a schedule, hourly, daily or weekly, or from CI, and let regression alerts tell you when something moved.',
     tester: 'Your standard tester, unchanged between runs.',
     cases: [
       { intent: 'A short smoke suite of your three most common calls', knows: 'Typical caller details', expect: 'Same outcomes as last week' },
@@ -70,7 +71,7 @@ export default function UseCases() {
   return (
     <>
       <PageHead eyebrow="Use cases" title="What teams test with VATS.">
-        Each example shows what you’d set up: the tester persona, a few test cases and the criteria that score them.
+        Each example shows what you’d set up: the tester persona, a few test cases and the criteria that score them. Every suite runs on your own server, and with a local judge model the scoring stays on your network too.
       </PageHead>
 
       <div className="mx-auto grid max-w-7xl gap-12 px-6 pb-24 pt-16 lg:grid-cols-[14rem_1fr]">

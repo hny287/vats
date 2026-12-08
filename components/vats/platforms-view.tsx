@@ -12,7 +12,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { PLATFORMS, platform, type Connection, type PlatformId } from '@/lib/mock';
+import { PLATFORMS, platform, type Connection, type PlatformId, STATUS_LABEL } from '@/lib/mock';
 import { useData } from '@/components/vats/data-context';
 import { addConnection, deleteConnection, testConnection } from '@/lib/server/actions';
 import { useRouter } from 'next/navigation';
@@ -165,8 +165,9 @@ export function PlatformsView({ api }: { api: Record<string, ApiStat> }) {
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {PLATFORMS.map((p) => (
               <div key={p.id} className="grid gap-1 rounded-lg border p-3">
-                <div className="flex items-center justify-between"><span className="font-medium">{p.label}</span>{p.primary && <Badge>primary</Badge>}</div>
+                <div className="flex items-center justify-between gap-2"><span className="font-medium">{p.label}</span><Badge variant={p.status === 'available' ? 'default' : 'secondary'}>{STATUS_LABEL[p.status]}</Badge></div>
                 <span className="text-xs text-muted-foreground">{p.unavailable ?? `${p.tester ? 'Tester + target' : 'Target'} · ${p.session}`}</span>
+                <span className="text-xs text-muted-foreground">{p.statusNote}</span>
               </div>
             ))}
           </div>

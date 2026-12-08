@@ -1,17 +1,28 @@
+import { pageMeta } from '@/lib/seo';
 import { PageHead, Section } from '@/components/site/shell';
+import { PLANNED_PLATFORMS, PLATFORMS, STATUS_LABEL, type PlatformStatus } from '@/lib/mock';
 
-export const metadata = { title: 'FAQ · VATS' };
+const labels = (s: PlatformStatus) => [...PLATFORMS.filter((p) => p.status === s), ...(s === 'coming-soon' ? PLANNED_PLATFORMS : [])].map((p) => p.label).join(', ');
+const platformAnswer = (['available', 'beta', 'in-development', 'coming-soon'] as const).map((s) => `${STATUS_LABEL[s]}: ${labels(s)}.`).join(' ') + ' The integrations page explains each status.';
+
+export const metadata = pageMeta('/faq');
 
 const faq: [string, string][] = [
   ['What does “simulator” mean here?', 'VATS simulates your callers. A tester agent plays the caller with a persona and works through your test cases, so your agent faces real spoken conversations instead of text replays.'],
-  ['Do I need to move my agents into VATS?', 'No. Agents stay on Vapi, Bolna or whichever platform hosts them. VATS fetches them and opens a session on that platform for each run.'],
+  ['Do I need to move my agents into VATS?', 'No. Agents stay on whichever platform hosts them. VATS fetches them and opens a session on that platform for each run.'],
   ['Does it make phone calls?', 'No. There are no phone numbers or SIP. Both agents join a LiveKit room through their platform’s web, WebSocket or WebRTC session.'],
-  ['Where does the tester agent come from?', 'It’s an agent on one of your platforms too. You pick it, give it a persona, and VATS briefs it with the test cases when the call starts.'],
+  ['Which platforms work today?', platformAnswer],
+  ['Where does the tester agent come from?', 'It’s an agent on your own platform account too. VATS creates it there for you, or you import one you already have, and VATS briefs it with the test cases when the call starts.'],
+  ['How do I create a tester agent?', 'Go to Agents → New tester. Give it a name, persona, tonality, behaviour, patience (1 to 5), a voice and model from your platform account, and an optional first line. Or describe the caller in a sentence and let AI draft it, then edit. VATS creates it on your platform account (Vapi today) with silent case-marker tools, so you can also see it in your platform dashboard. The situation, like order numbers and goals, comes from each test case, so one tester covers many cases.'],
+  ['Does VATS send any data to you?', 'No. VATS runs on your server and sends nothing to its authors or anyone else: no telemetry, no analytics, no account, no licence check. The only outbound connections go to the platforms, models and services you connect, with your keys. See the security page for the full list.'],
+  ['Does the tester tell the agent it’s a test?', 'No, on purpose. An agent that knows it’s being tested can behave differently, and cases that try prompt injection or probe policy wouldn’t mean anything. The tester plays a real caller throughout.'],
+  ['What if the agent hangs up early?', 'One run is one call. If the call ends before every case is reached, the remaining cases score 0 as not reached and the run shows as incomplete, with how many cases were covered.'],
+  ['Can I talk to my agent myself?', 'Yes. Every agent page has Talk to this agent: your browser joins as the caller, with a live transcript. Sessions are recorded and last up to 10 minutes.'],
   ['How is latency measured?', 'From the audio. Each side is recorded on its own track, voice activity detection marks when speech starts and stops, and the gap between turns is the latency.'],
-  ['Which LLM does the judge use?', 'The one you configure: Anthropic, OpenAI, Azure OpenAI, or any OpenAI-compatible server such as Groq or Ollama. Until you add one, measured criteria still score.'],
+  ['Which LLM does the judge use?', 'The one you configure: Anthropic, OpenAI, Azure OpenAI, or any OpenAI-compatible server such as Groq or Ollama. Run Ollama or vLLM yourself and the judge stays on your network. Until you add one, measured criteria still score.'],
   ['Do I need my own speech-to-text?', 'No. By default the judge reads the platform’s transcript. A scoring sheet can switch to your own STT provider.'],
   ['Can I run tests from CI?', 'Yes. POST to /api/v1/runs with wait: true and the request returns when the run finishes, with the score.'],
-  ['Can I run several tests at once?', 'Yes. Each run has its own room and its own sessions, so runs don’t interfere with each other.'],
+  ['Can I run several tests at once?', 'Yes. Each run has its own room and its own sessions, so runs don’t interfere with each other. You set how many rooms can be open at once; extra runs wait for a free one.'],
   ['Is Twilio supported?', 'Not yet. A Twilio voice agent can only be reached by a phone call or from a browser today, and VATS doesn’t do phone calls.'],
 ];
 

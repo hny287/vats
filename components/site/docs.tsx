@@ -1,9 +1,10 @@
+import { CopyButton } from './copy-button';
 import { Info, TriangleAlert } from 'lucide-react';
 
 /** The docs tree. Order here is the reading order (sidebar and prev/next). */
 export const DOCS: { group: string; pages: [string, string][] }[] = [
-  { group: 'Getting started', pages: [['/docs', 'Introduction'], ['/docs/quickstart', 'Quickstart']] },
-  { group: 'Self-hosting', pages: [['/docs/install', 'Installation'], ['/docs/configuration', 'Configuration'], ['/docs/deploy', 'Production deployment'], ['/docs/upgrading', 'Upgrades and backups']] },
+  { group: 'Getting started', pages: [['/docs', 'Introduction'], ['/docs/quickstart', 'Quickstart'], ['/docs/testers', 'Tester agents']] },
+  { group: 'Self-hosting', pages: [['/docs/install', 'Installation'], ['/docs/configuration', 'Configuration'], ['/docs/deploy', 'Production deployment'], ['/docs/upgrading', 'Upgrades and backups'], ['/docs/privacy', 'Privacy and your data']] },
   { group: 'How it works', pages: [['/docs/architecture', 'Architecture'], ['/docs/runs', 'Run lifecycle'], ['/docs/measurement', 'Measurement'], ['/docs/scoring', 'Scoring and judging']] },
   { group: 'Integrations', pages: [['/docs/platforms', 'Voice platforms'], ['/docs/custom-agent', 'Custom WebSocket agents'], ['/docs/models', 'LLM and STT providers'], ['/docs/extending', 'Writing an adapter']] },
   { group: 'Reference', pages: [['/docs/api', 'REST API'], ['/docs/webhooks', 'Webhooks and notifications'], ['/docs/cli', 'Scripts and CLI'], ['/docs/data-model', 'Data model'], ['/docs/troubleshooting', 'Troubleshooting']] },
@@ -37,7 +38,10 @@ export function Pre({ children, title }: { children: string; title?: string }) {
   return (
     <figure className="mt-5 overflow-hidden rounded-[10px]">
       {title && <figcaption className="border border-b-0 bg-muted px-4 py-2 font-mono text-xs text-muted-foreground rounded-[10px] overflow-hidden">{title}</figcaption>}
-      <pre className="overflow-x-auto bg-[#0b0d12] p-5 font-mono text-[13px] leading-relaxed text-[#f4f4f4] dark:border dark:border-white/15"><code>{children}</code></pre>
+      <div className="relative">
+        <pre className="overflow-x-auto bg-[#0b0d12] p-5 pr-24 font-mono whitespace-pre-wrap break-words text-[13px] leading-relaxed text-[#f4f4f4] dark:border dark:border-white/15"><code>{children}</code></pre>
+        <CopyButton text={children} />
+      </div>
     </figure>
   );
 }

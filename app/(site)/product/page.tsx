@@ -1,19 +1,32 @@
+import { pageMeta } from '@/lib/seo';
 import { PageHead, Section } from '@/components/site/shell';
+import Link from 'next/link';
 import { Architecture, ExampleReport, RunTimeline } from '@/components/site/visuals';
 
-export const metadata = { title: 'Product · VATS' };
+export const metadata = pageMeta('/product');
 
 const pieces = [
-  ['Tester agent', 'An agent on one of your platforms that plays the caller. Give it a persona; VATS briefs it with the cases when the call starts.'],
+  ['Tester agent', 'A character that plays the caller, kept on your own platform account. VATS briefs it with the cases when the call starts. It never says it’s a test, so your agent behaves as it would with a real caller.'],
   ['Test suite', 'The cases: what the caller wants, what they know and the outcome you expect. One call carries all of them.'],
   ['Scoring sheet', 'Criteria with a category, a scope, a weight and a rubric. Each one is measured from audio or judged by an LLM.'],
   ['Target agent', 'The agent under test, fetched from its platform. VATS records its version on every run.'],
+  ['Tester brief', 'Per run, choose what the tester is told about the target: nothing, its opening line and role, or its full configuration. The brief is saved with the run.'],
+  ['Schedules and batches', 'Run a suite hourly, daily or weekly, or across several targets and repeats at once, with a limit on how many run together.'],
+];
+
+const tester = [
+  ['A character, not a script', 'Name, persona (who they are), tonality (how they sound), behaviour (interrupts, pushes back, waits), patience from 1 to 5, an optional first line, and a voice and model picked from your platform account’s live list.'],
+  ['Situation comes from the case', 'Order numbers, problems and goals live in each test case, so one tester works across many cases.'],
+  ['Draft it with AI', 'Describe the caller in a sentence and your judge model drafts the character. Edit anything before saving.'],
+  ['Created on your account', 'VATS creates the tester on your platform account (Vapi today) with silent start_case and end_case tools. You can see it in your platform dashboard, and edits in VATS update it there.'],
+  ['Or import one', 'Use an agent you already have as the tester. VATS adds the briefing and case markers at call time, without changing the agent.'],
+  ['Talk to it first', 'Before a run, talk to your tester from the browser to hear how it sounds.'],
 ];
 
 const lifecycle = [
   ['Queued', 'The worker picks up the run.'],
   ['Live', 'Room open, both sessions joined, recording each track.'],
-  ['Scoring', 'Turns, cases and metrics computed; the judge reads each case.'],
+  ['Scoring', 'Turns, cases and metrics computed; the judge reads each case and writes a summary.'],
   ['Done', 'Report ready, notifications sent, regression rules checked.'],
 ];
 
@@ -32,13 +45,22 @@ const measured = [
   ['Call length', 'Minutes per call and per case, and how the call ended.'],
 ];
 
+const access = [
+  ['Roles and permissions', 'Admin, Member and Viewer, or your own roles built from per-resource permissions.'],
+  ['Sign-in', 'Password with optional two-factor, or Google and Microsoft sign-in for people already on the team.'],
+  ['Audit log', 'Who changed what, plus every sign-in and failed sign-in.'],
+];
+
 const after = [
   ['Run reports', 'Score, every criterion with the judge’s reasoning, per-case results, both recordings and the transcript.'],
+  ['Summary', 'An AI-written overview of each run: what went well, what went wrong, and improvements for the agent, ranked by priority.'],
+  ['Cost', 'Platform charges plus judge and summary tokens, per run. A monthly spending cap stops new runs once it’s reached.'],
   ['Compare', 'Two runs or two agent versions side by side.'],
   ['Insights', 'Which criteria fail most, which cases are flaky, how latency moves over time.'],
   ['Regressions', 'Rules for criterion drops, score drops, p50 rises, talk-overs, failing categories and errors in a row.'],
   ['Reviews', 'Low-confidence judgements go to a queue. Overrides need a note, and the run is re-scored with it.'],
-  ['Batches', 'One suite across many agents or many repeats, all running at once.'],
+  ['Rescore', 'Re-run the judge with a reason, for example after changing the sheet. Every rescore is kept with the run.'],
+  ['Talk', 'Talk to any agent yourself from the browser. Live transcript, recorded, up to 10 minutes.'],
 ];
 
 export default function Product() {
@@ -48,9 +70,15 @@ export default function Product() {
         VATS doesn’t host agents. It connects to the platforms yours already run on, puts two of them in a room it controls and measures what happens.
       </PageHead>
 
-      <Section title="What you set up">
+      <Section title="What you set up" intro={<>Agents can be on Vapi or behind your own WebSocket today. Bolna is in beta, and more platforms are on the way: see <Link href="/integrations" className="text-primary hover:underline">integrations</Link> for each one’s status.</>}>
         <dl className="grid gap-x-12 gap-y-10 md:grid-cols-2">
           {pieces.map(([t, d]) => <div key={t} className="border-t-2 border-foreground pt-4"><dt className="text-xl">{t}</dt><dd className="mt-2 max-w-[48ch] text-muted-foreground">{d}</dd></div>)}
+        </dl>
+      </Section>
+
+      <Section title="Tester agents" intro="Create one under Agents → New tester. Suites and scoring sheets can be drafted with AI the same way.">
+        <dl className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3 rounded-[10px] overflow-hidden">
+          {tester.map(([t, d]) => <div key={t} className="bg-background p-6"><dt className="text-xl">{t}</dt><dd className="mt-3 text-sm text-muted-foreground">{d}</dd></div>)}
         </dl>
       </Section>
 
@@ -64,10 +92,10 @@ export default function Product() {
             </li>
           ))}
         </ol>
-        <p className="mt-4 text-sm text-muted-foreground">A run can also end as stopped (you stopped it; what was recorded still gets scored) or error.</p>
+        <p className="mt-4 text-sm text-muted-foreground">A run can also end as stopped (you stopped it; what was recorded still gets scored) or error. If the call ends before every case is reached, the missing cases score 0 as not reached and the run is marked incomplete, so a short call never looks like a pass.</p>
       </Section>
 
-      <Section title="Case markers" intro="The tester calls start_case and end_case as it moves through the suite, so each case gets exact timestamps on the same clock as the audio. If a tester can’t call tools, an LLM splits the transcript after the call.">
+      <Section title="Case markers" intro="The tester calls start_case and end_case as it moves through the suite, so each case gets exact timestamps on the same clock as the audio. It keeps the call going until every case is covered. If a tester can’t call tools, an LLM splits the transcript after the call.">
         <RunTimeline />
       </Section>
 
@@ -98,7 +126,7 @@ export default function Product() {
               {measured.map(([t, d]) => <div key={t}><dt>{t}</dt><dd className="mt-1 text-sm text-muted-foreground">{d}</dd></div>)}
             </dl>
             <h3 className="mt-12 text-2xl font-light">Judged by an LLM</h3>
-            <p className="mt-4 max-w-[56ch] text-sm text-muted-foreground">Did the agent reach the outcome? Stay within policy? Avoid making things up? The judge reads the transcript case by case, picks a level for each criterion and writes down why. It uses the platform’s transcript, or your own speech-to-text if the sheet asks for it.</p>
+            <p className="mt-4 max-w-[56ch] text-sm text-muted-foreground">Did the agent reach the outcome? Stay within policy? Avoid making things up? The judge reads the transcript case by case, picks a level for each criterion and writes down why. If a case doesn’t test a criterion, it says so, and that criterion is left out of the score. It uses the platform’s transcript, or your own speech-to-text if the sheet asks for it.</p>
           </div>
           <ExampleReport />
         </div>
@@ -108,6 +136,14 @@ export default function Product() {
         <dl className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3 rounded-[10px] overflow-hidden">
           {after.map(([t, d]) => <div key={t} className="bg-background p-6"><dt className="text-xl">{t}</dt><dd className="mt-3 text-sm text-muted-foreground">{d}</dd></div>)}
         </dl>
+      </Section>
+
+      <Section title="Team and access">
+        <dl className="grid gap-px border bg-border sm:grid-cols-2 lg:grid-cols-3 rounded-[10px] overflow-hidden">
+          {access.map(([t, d]) => <div key={t} className="bg-background p-6"><dt className="text-xl">{t}</dt><dd className="mt-3 text-sm text-muted-foreground">{d}</dd></div>)}
+        </dl>
+        <p className="mt-6 max-w-[60ch] text-sm text-muted-foreground">VATS runs on your server and sends nothing to us or anyone else. The only outbound calls go to the platforms, models and services you connect, with your keys.</p>
+        <Link href="/security" className="mt-4 inline-block text-primary hover:underline">Security and privacy</Link>
       </Section>
     </>
   );

@@ -1,6 +1,7 @@
+import { pageMeta } from '@/lib/seo';
 import { C, DocTitle, H2, Note, P, Table } from '@/components/site/docs';
 
-export const metadata = { title: 'Measurement · Docs · VATS' };
+export const metadata = pageMeta('/docs/measurement');
 
 export default function Measurement() {
   return (
@@ -27,8 +28,10 @@ export default function Measurement() {
         [<C key="3">latency_max</C>, 'ms', 'Slowest target turn.'],
         [<C key="4">talk_over_count</C>, 'count', 'Target speech that starts while the tester is speaking and overlaps it by more than 200 ms.'],
         [<C key="5">barge_in_yield</C>, 'ms', 'When the tester cuts in while the target is talking, how long the target keeps talking, averaged. Lower means it yields faster.'],
-        [<C key="6">silences_over_3s</C>, 'count', 'Gaps where nobody speaks for longer than the silence threshold (Settings → Run defaults, default 3 s).'],
-        [<C key="7">longest_silence</C>, 'ms', 'Longest such gap.'],
+        [<C key="6">silences_over_3s</C>, 'count', 'The target’s long silences: quiet gaps longer than the silence threshold (Settings → Run defaults, default 3 s) that end with the target speaking. The tester’s thinking time doesn’t count.'],
+        [<C key="6a">silences_slow_answer</C>, 'count', 'Those silences where the target was slow to answer the tester.'],
+        [<C key="6b">silences_mid_turn</C>, 'count', 'Those silences where the target paused in the middle of its own turn.'],
+        [<C key="7">longest_silence</C>, 'ms', 'Longest such silence.'],
         [<C key="8">time_to_first_word</C>, 'ms', 'From the start of the segment to the target’s first speech.'],
         [<C key="9">talk_ratio</C>, '%', 'Share of speaking time that is the target’s.'],
         [<C key="10">turns</C>, 'count', 'Turns by both sides.'],

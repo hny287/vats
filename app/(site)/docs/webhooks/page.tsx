@@ -1,6 +1,7 @@
+import { pageMeta } from '@/lib/seo';
 import { C, DocTitle, H2, Note, P, Pre, Table } from '@/components/site/docs';
 
-export const metadata = { title: 'Webhooks and notifications · Docs · VATS' };
+export const metadata = pageMeta('/docs/webhooks');
 
 export default function Webhooks() {
   return (
@@ -13,7 +14,7 @@ export default function Webhooks() {
         [<C key="2">run.failed</C>, 'A run ends as error'],
         [<C key="3">regression.opened</C>, 'A run opens a new regression alert (one event per alert)'],
       ]} />
-      <P>Each webhook endpoint subscribes to the events you tick. Slack and email receive all three unless you narrow them.</P>
+      <P>Each webhook endpoint subscribes to the events you tick. Slack and email receive all three unless you narrow them. A rescore of a target’s latest run sends the run’s event again, plus any new regression.</P>
 
       <H2>Webhook requests</H2>
       <Pre title="request">{`POST <your endpoint>
@@ -55,6 +56,7 @@ def verify(raw_body: bytes, header: str, secret: str) -> bool:
         ['Slack', 'An incoming webhook URL'],
         ['Email', 'SMTP host, port, user, password, from and to'],
       ]} />
+      <P>The same SMTP server sends password reset emails.</P>
       <Note>Delivery failures are recorded and logged, never retried, and never fail the run. Use <strong>Send test</strong> in Settings to check a channel.</Note>
     </>
   );

@@ -1,6 +1,7 @@
+import { pageMeta } from '@/lib/seo';
 import { C, DocTitle, H2, Note, P, Pre, UL } from '@/components/site/docs';
 
-export const metadata = { title: 'Writing an adapter · Docs · VATS' };
+export const metadata = pageMeta('/docs/extending');
 
 export default function Extending() {
   return (
@@ -20,6 +21,7 @@ export default function Extending() {
 
   openSession(creds, input: OpenSessionInput): Promise<Session>; // start a live session
   fetchTranscript?(creds, remoteSessionId);                     // transcript after the call
+  callCost?(creds, remoteSessionId): Promise<number | null>;    // USD; null while not final
 }
 
 type OpenSessionInput = {
@@ -27,6 +29,7 @@ type OpenSessionInput = {
   agent: { remoteId: string; config: unknown };
   briefing?: string;                         // tester only
   markers?: { url: string; token: string };  // tester only
+  waitForGreeting?: boolean;                 // tester only: the target greets first
 };
 
 interface Session {
@@ -44,10 +47,11 @@ interface Session {
       <UL items={[
         <>Create <C>lib/adapters/platform/yourplatform.ts</C> exporting an object that implements the interface.</>,
         <>Register it in <C>PLATFORM_ADAPTERS</C> in <C>lib/adapters/platform/index.ts</C>.</>,
-        <>Add the platform and its credential fields to the platform list the UI renders (<C>PLATFORMS</C> in <C>lib/mock.ts</C>). Only listed fields are stored, and all of them are required.</>,
+        <>Add the platform and its credential fields to the platform list the UI renders (<C>PLATFORMS</C> in <C>lib/mock.ts</C>). Only listed fields are stored, and all of them are required. Its <C>status</C> and <C>statusNote</C> there are the one source for the app, the website and these docs: start at <C>in-development</C> and move to <C>beta</C> or <C>available</C> once it has run against a real account.</>,
         'Audio must be PCM16 mono at 16 kHz in 20 ms frames (320 samples) at the interface. Resample and re-frame inside the adapter; lib/engine/audio.ts has helpers.',
         <>For WebSocket platforms, <C>ws-session.ts</C> handles connect timeouts, framing and ending; the Telnyx and ElevenLabs adapters are short examples on top of it.</>,
-        'Give the tester the briefing in whatever way the platform supports (a variable, a prompt addition, a first message) and, if it has tools, two webhook tools for start_case and end_case pointing at the markers URL with the token.',
+        'Give the tester the briefing in whatever way the platform supports (a variable, a prompt addition, a first message) and, if it has tools, two webhook tools for start_case and end_case pointing at the markers URL with the token. Make the tool calls silent if the platform would otherwise speak while calling them.',
+        'If the platform sends no live transcript, implement fetchTranscript: lines without times are placed on that side’s turns in order. Implement callCost if the platform reports what a call cost.',
         <>Record every platform request through <C>lib/server/api-log.ts</C> so the Platforms page shows health and latency.</>,
       ]} />
 

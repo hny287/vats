@@ -1,6 +1,7 @@
+import { pageMeta } from '@/lib/seo';
 import { C, DocTitle, H2, Note, P, Pre, Table } from '@/components/site/docs';
 
-export const metadata = { title: 'Scripts and CLI · Docs · VATS' };
+export const metadata = pageMeta('/docs/cli');
 
 export default function Cli() {
   return (
@@ -8,9 +9,9 @@ export default function Cli() {
       <DocTitle title="Scripts and CLI">Everything is a <C>pnpm</C> script in <C>package.json</C>. Scripts that touch the database read <C>.env</C>.</DocTitle>
 
       <Table head={['Command', 'What it does']} rows={[
-        [<C key="1">pnpm dev</C>, 'Web app in development mode (turbopack) on 127.0.0.1'],
+        [<C key="1">pnpm dev</C>, 'Web app in development mode (turbopack) on localhost'],
         [<C key="2">pnpm build</C>, 'Production build'],
-        [<C key="3">pnpm start</C>, 'Serve the production build on 127.0.0.1 (add -p to pick a port)'],
+        [<C key="3">pnpm start</C>, 'Serve the production build (next start) on localhost (add -p to pick a port). Rebuild after every code change.'],
         [<C key="4">pnpm worker</C>, 'Start the run worker'],
         [<C key="5">pnpm db:migrate</C>, 'Apply all pending migrations'],
         [<C key="6">pnpm db:down</C>, 'Roll back the latest migration'],
@@ -23,11 +24,11 @@ export default function Cli() {
       ]} />
 
       <H2>Adding users</H2>
-      <Pre>{`pnpm user:add <email> "<name>" [admin|member]`}</Pre>
-      <P>The password is asked for at a hidden prompt, or read from stdin when piped. The role defaults to admin.</P>
+      <Pre>{`pnpm user:add <email> "<name>" [role]`}</Pre>
+      <P>The role is <C>admin</C> (default), <C>member</C>, <C>viewer</C>, or the id of a custom role made in Settings → Team and roles. The password (at least 12 characters) is asked for at a hidden prompt, or read from stdin when piped. Admins can also add people in Settings → Team and roles.</P>
 
       <H2>Self-checks</H2>
-      <P>Focused checks live in <C>test/*.check.mts</C> (measurement, alerts, audio, the case splitter, STT, WebSocket and WebRTC sessions, connectors). Run one with:</P>
+      <P>Focused checks live in <C>test/*.check.mts</C> (measurement, alerts, audio, the case splitter, STT, WebSocket and WebRTC sessions, connectors, permissions, schedules, the tester brief). Run one with:</P>
       <Pre>{`pnpm tsx test/measure.check.mts`}</Pre>
 
       <H2>Type checking</H2>

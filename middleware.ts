@@ -1,9 +1,10 @@
 import { NextResponse, type NextRequest } from 'next/server';
 import { getSessionCookie } from 'better-auth/cookies';
 
-const PUBLIC = ['/login', '/welcome', '/product', '/use-cases', '/integrations', '/docs', '/security', '/faq', '/api/health', '/api/markers', '/api/v1', '/api/auth', '/forgot-password', '/reset-password'];  // /api/v1 checks its own API keys; /api/auth is Better Auth (sign-in callbacks, reset links)
+const PUBLIC = ['/robots.txt', '/sitemap.xml', '/llms.txt', '/opengraph-image', '/login', '/get-started', '/welcome', '/product', '/use-cases', '/integrations', '/docs', '/security', '/faq', '/api/health', '/api/markers', '/api/v1', '/api/auth', '/forgot-password', '/reset-password'];  // /api/v1 checks its own API keys; /api/auth is Better Auth (sign-in callbacks, reset links)
 
 export async function middleware(req: NextRequest) {
+  if (process.env.VATS_SITE_ONLY) return NextResponse.next();  // website-only build: nothing to sign in to
   const { pathname, search } = req.nextUrl;
   if (PUBLIC.some((p) => pathname === p || pathname.startsWith(`${p}/`))) return NextResponse.next();
   // Optimistic: a Better Auth session cookie is present. Pages and actions check the session for real (lib/server/auth.ts).

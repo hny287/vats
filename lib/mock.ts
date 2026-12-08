@@ -1,6 +1,9 @@
 export type PlatformId = 'vapi' | 'bolna' | 'telnyx' | 'livekit' | 'twilio' | 'retell' | 'elevenlabs' | 'custom';
 export type Role = 'tester' | 'target';
 
+export type PlatformStatus = 'available' | 'beta' | 'in-development' | 'coming-soon';
+export const STATUS_LABEL: Record<PlatformStatus, string> = { available: 'Available', beta: 'Beta', 'in-development': 'In development', 'coming-soon': 'Coming soon' };
+
 export type PlatformMeta = {
   id: PlatformId;
   label: string;
@@ -8,21 +11,38 @@ export type PlatformMeta = {
   tester: boolean;
   /** Set when there is no connector: why. */
   unavailable?: string;
+  /**
+   * How far the connector is: the one source for the README, the website, the docs and the app.
+   * available = tested end to end on a real account; beta = partly tested; in-development = built, not yet run against a
+   * real account; coming-soon = not built.
+   */
+  status: PlatformStatus;
+  /** What the status means for this connector, in one sentence. */
+  statusNote: string;
   session: string;
   fields: { key: string; label: string; secret?: boolean; placeholder?: string }[];
 };
 
 export const PLATFORMS: PlatformMeta[] = [
-  { id: 'vapi', label: 'Vapi', primary: true, tester: true, session: 'REST call → WebSocket session', fields: [{ key: 'apiKey', label: 'Private API key', secret: true, placeholder: 'vapi_…' }] },
-  { id: 'bolna', label: 'Bolna', primary: true, tester: true, session: 'REST call → WebSocket session', fields: [{ key: 'apiKey', label: 'API key', secret: true, placeholder: 'bn-…' }] },
-  { id: 'telnyx', label: 'Telnyx', tester: true, session: 'REST call → assistant WebSocket (no phone number)', fields: [{ key: 'apiKey', label: 'API key', secret: true, placeholder: 'KEY…' }] },
-  { id: 'livekit', label: 'LiveKit Agents', tester: false, session: 'Agent dispatched into a room on your LiveKit; we join as the caller', fields: [{ key: 'url', label: 'Server URL', placeholder: 'wss://…livekit.cloud' }, { key: 'apiKey', label: 'API key' }, { key: 'apiSecret', label: 'API secret', secret: true }, { key: 'agents', label: 'Agent names (comma separated)', placeholder: 'support-agent, booking-agent' }] },
-  { id: 'twilio', label: 'Twilio', tester: false, unavailable: 'Not available yet: Twilio offers no way to reach a voice agent from a server without a phone call or a browser.', session: 'Needs a phone call or a browser (Voice SDK)', fields: [{ key: 'accountSid', label: 'Account SID', placeholder: 'AC…' }, { key: 'authToken', label: 'Auth token', secret: true }] },
-  { id: 'retell', label: 'Retell', tester: true, session: 'Web call over WebRTC (no phone number)', fields: [{ key: 'apiKey', label: 'API key', secret: true }] },
-  { id: 'elevenlabs', label: 'ElevenLabs Agents', tester: true, session: 'Signed URL → conversation WebSocket', fields: [{ key: 'apiKey', label: 'API key', secret: true }] },
-  { id: 'custom', label: 'Custom WebSocket', tester: false, session: 'Our WebSocket contract (PCM16 16 kHz)', fields: [{ key: 'url', label: 'Endpoint URL', placeholder: 'wss://agent.example.com/vats' }, { key: 'token', label: 'Bearer token', secret: true }] },
+  { id: 'vapi', label: 'Vapi', status: 'available', statusNote: 'Tested end to end on a real account, as tester and as target.', primary: true, tester: true, session: 'REST call → WebSocket session', fields: [{ key: 'apiKey', label: 'Private API key', secret: true, placeholder: 'vapi_…' }] },
+  { id: 'bolna', label: 'Bolna', status: 'beta', statusNote: "Tested as a target over Bolna's web call; not yet as a tester. No case markers: cases are found by the AI splitter.", primary: true, tester: true, session: 'REST call → WebSocket session', fields: [{ key: 'apiKey', label: 'API key', secret: true, placeholder: 'bn-…' }] },
+  { id: 'telnyx', label: 'Telnyx', status: 'in-development', statusNote: "Built from Telnyx's API; not yet run against a real account.", tester: true, session: 'REST call → assistant WebSocket (no phone number)', fields: [{ key: 'apiKey', label: 'API key', secret: true, placeholder: 'KEY…' }] },
+  { id: 'livekit', label: 'LiveKit Agents', status: 'in-development', statusNote: 'Built for LiveKit Agents (target only); not yet run against a real account.', tester: false, session: 'Agent dispatched into a room on your LiveKit; we join as the caller', fields: [{ key: 'url', label: 'Server URL', placeholder: 'wss://…livekit.cloud' }, { key: 'apiKey', label: 'API key' }, { key: 'apiSecret', label: 'API secret', secret: true }, { key: 'agents', label: 'Agent names (comma separated)', placeholder: 'support-agent, booking-agent' }] },
+  { id: 'twilio', label: 'Twilio', status: 'coming-soon', statusNote: 'On hold: Twilio voice agents can only be reached by phone or from a browser today.', tester: false, unavailable: 'Not available yet: Twilio offers no way to reach a voice agent from a server without a phone call or a browser.', session: 'Needs a phone call or a browser (Voice SDK)', fields: [{ key: 'accountSid', label: 'Account SID', placeholder: 'AC…' }, { key: 'authToken', label: 'Auth token', secret: true }] },
+  { id: 'retell', label: 'Retell', status: 'in-development', statusNote: "Built over Retell's web call (WebRTC); the media path is loop-tested, not yet run against a real account.", tester: true, session: 'Web call over WebRTC (no phone number)', fields: [{ key: 'apiKey', label: 'API key', secret: true }] },
+  { id: 'elevenlabs', label: 'ElevenLabs Agents', status: 'in-development', statusNote: "Built from ElevenLabs' Conversational AI API; not yet run against a real account.", tester: true, session: 'Signed URL → conversation WebSocket', fields: [{ key: 'apiKey', label: 'API key', secret: true }] },
+  { id: 'custom', label: 'Custom WebSocket', status: 'available', statusNote: 'Tested with the bundled local test agents.', tester: false, session: 'Our WebSocket contract (PCM16 16 kHz)', fields: [{ key: 'url', label: 'Endpoint URL', placeholder: 'wss://agent.example.com/vats' }, { key: 'token', label: 'Bearer token', secret: true }] },
 ];
 export const platform = (id: PlatformId) => PLATFORMS.find((p) => p.id === id)!;
+
+/** Platforms with no connector yet, shown as coming soon on the website and in the docs. */
+export const PLANNED_PLATFORMS: { label: string; note: string }[] = [
+  { label: 'Synthflow', note: 'Coming soon.' },
+  { label: 'Bland AI', note: 'Coming soon.' },
+  { label: 'Ultravox', note: 'Coming soon.' },
+  { label: 'Pipecat', note: 'Coming soon.' },
+  { label: 'OpenAI Realtime', note: 'Coming soon.' },
+];
 
 export type Connection = { id: string; platform: PlatformId; name: string; status: 'ok' | 'error' | 'untested'; agents: number; tested: string; error?: string };
 export const CONNECTIONS: Connection[] = [

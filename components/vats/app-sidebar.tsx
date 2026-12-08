@@ -5,6 +5,7 @@ import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
 import { Activity, AudioLines, Blocks, Bot, ChevronsUpDown, ClipboardList, Cpu, Gauge, Layers, Lightbulb, ListChecks, LogOut, Moon, Play, Plug, Radio, ScrollText, Settings, Siren, Sun, Waypoints } from 'lucide-react';
 import { logout } from '@/lib/server/auth-actions';
+import { VERSION } from '@/lib/version';
 import { allows, type Permissions, type Resource } from '@/lib/permissions';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -80,6 +81,7 @@ export function AppSidebar({ user }: { user: { name: string; email: string; perm
         <Link href="/" className="flex h-10 items-center gap-2.5 px-1.5">
           <span className="grid size-8 shrink-0 place-items-center rounded-lg bg-primary text-primary-foreground"><AudioLines className="size-4" /></span>
           <span className="font-heading text-xl font-semibold tracking-[-0.01em] group-data-[collapsible=icon]:hidden">VATS</span>
+          <span className="ml-auto rounded-full bg-muted px-2 py-0.5 font-mono text-[11px] text-muted-foreground group-data-[collapsible=icon]:hidden" title="VATS version">v{VERSION}</span>
         </Link>
         <SidebarMenu>
           <SidebarMenuItem>

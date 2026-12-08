@@ -1,6 +1,7 @@
+import { pageMeta } from '@/lib/seo';
 import { C, DocTitle, H2, Note, P, Pre, Table, UL } from '@/components/site/docs';
 
-export const metadata = { title: 'Custom WebSocket agents · Docs · VATS' };
+export const metadata = pageMeta('/docs/custom-agent');
 
 export default function CustomAgent() {
   return (
@@ -22,6 +23,7 @@ export default function CustomAgent() {
         ['Either way', 'Text', <><C key="e">{'{"type":"end","reason":"…"}'}</C>. VATS sends it when the run ends. Closing the socket also ends the session.</>],
       ]} />
       <P><C>briefing</C> and <C>markers</C> are only set for the tester role. Only <C>speaker: "agent"</C> transcript lines are kept: each side reports its own words.</P>
+      <P>The same connection is used for <strong>Talk to this agent</strong>: VATS connects with the agent’s own role, <C>run_id</C> set to the Talk session’s id and no briefing, and your browser is on the other side of the audio.</P>
 
       <H2>Case markers (tester role)</H2>
       <P>A tester marks each case by posting to the markers URL it received:</P>
