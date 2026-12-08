@@ -12,6 +12,9 @@ export const SITE_DESCRIPTION = 'Open-source, self-hosted testing for voice AI a
 
 export const siteUrl = () => (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
 
+/** Page paths as served: the static export puts each page in its own folder, so its address ends in a slash. */
+export const pagePath = (path: string) => (process.env.VATS_STATIC && path !== '/' ? `${path}/` : path);
+
 /** The site URL, read per request on a server (each install's own address); fixed at build time in the static export. */
 export async function liveSiteUrl() {
   if (!process.env.VATS_STATIC) await connection();
@@ -60,8 +63,8 @@ export function pageMeta(path: string): Metadata {
   const title = path === '/' ? { absolute: p.title } : path.startsWith('/docs/') ? `${p.title} · Docs` : p.title;
   return {
     title, description: p.description,
-    alternates: { canonical: path },
-    openGraph: { title: path === '/' ? p.title : `${p.title} · ${SITE_NAME}`, description: p.description, url: path, siteName: SITE_NAME, type: 'website', images: [{ url: '/og.png', width: 1200, height: 630, alt: `${SITE_NAME}: ${SITE_TAGLINE}` }] },
+    alternates: { canonical: pagePath(path) },
+    openGraph: { title: path === '/' ? p.title : `${p.title} · ${SITE_NAME}`, description: p.description, url: pagePath(path), siteName: SITE_NAME, type: 'website', images: [{ url: '/og.png', width: 1200, height: 630, alt: `${SITE_NAME}: ${SITE_TAGLINE}` }] },
     twitter: { card: 'summary_large_image', images: ['/og.png'], title: path === '/' ? p.title : `${p.title} · ${SITE_NAME}`, description: p.description },
   };
 }

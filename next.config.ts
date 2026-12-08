@@ -20,7 +20,7 @@ const nextConfig: NextConfig = {
   distDir: SITE_ONLY ? '.next-site' : '.next',  // the site build never overwrites the app's
   typescript: { tsconfigPath: SITE_ONLY ? 'tsconfig.site.json' : 'tsconfig.json' },  // each build checks against its own route types
   pageExtensions: SITE_ONLY ? ['site.tsx', 'tsx', 'ts'] : ['app.tsx', 'app.ts', 'tsx', 'ts'],
-  ...(STATIC && { output: 'export' as const, basePath: process.env.BASE_PATH || undefined, images: { unoptimized: true } }),
+  ...(STATIC && { output: 'export' as const, trailingSlash: true, basePath: process.env.BASE_PATH || undefined, images: { unoptimized: true } }),
   env: { NEXT_PUBLIC_VATS_VERSION: pkg.version, VATS_STATIC: STATIC ? '1' : '' },
 };
 

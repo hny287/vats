@@ -1,5 +1,5 @@
 import { DOCS } from '@/components/site/docs';
-import { SITE_DESCRIPTION, SITE_NAME, SITE_PAGES, SITE_TAGLINE, liveSiteUrl } from '@/lib/seo';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_PAGES, SITE_TAGLINE, liveSiteUrl, pagePath } from '@/lib/seo';
 import { INSTALL_PROMPT } from '@/lib/install-prompt';
 import { VERSION } from '@/lib/version';
 
@@ -10,7 +10,7 @@ export const revalidate = false;
 export async function GET() {
   const base = await liveSiteUrl();
   const page = (path: string) => SITE_PAGES.find((p) => p.path === path)!;
-  const link = (path: string, title?: string) => { const p = page(path); return `- [${title ?? p.title}](${base}${path}): ${p.description}`; };
+  const link = (path: string, title?: string) => { const p = page(path); return `- [${title ?? p.title}](${base}${pagePath(path)}): ${p.description}`; };
   const body = [
     `# ${SITE_NAME} (${SITE_TAGLINE})`,
     '',
