@@ -1,4 +1,5 @@
 import { pageMeta } from '@/lib/seo';
+import Link from 'next/link';
 import { C, DocTitle, H2, Note, P, Pre, Table, UL } from '@/components/site/docs';
 
 export const metadata = pageMeta('/docs/configuration');
@@ -80,8 +81,8 @@ export default function Configuration() {
       ]} />
 
       <H2>Platforms and models</H2>
-      <P>Platform connections (Platforms page) and LLM / STT models (Scorer models page) are covered in <a className="text-primary hover:underline" href="/docs/platforms">Voice platforms</a> and <a className="text-primary hover:underline" href="/docs/models">LLM and STT providers</a>. All keys are encrypted with <C>APP_SECRET</C> before they are stored.</P>
-      <Note>Notifications (webhooks, Slack, email) are configured under Settings → Notifications. See <a className="text-primary hover:underline" href="/docs/webhooks">Webhooks and notifications</a>.</Note>
+      <P>Platform connections (Platforms page) and LLM / STT models (Scorer models page) are covered in <Link className="text-primary hover:underline" href="/docs/platforms">Voice platforms</Link> and <Link className="text-primary hover:underline" href="/docs/models">LLM and STT providers</Link>. All keys are encrypted with <C>APP_SECRET</C> before they are stored.</P>
+      <Note>Notifications (webhooks, Slack, email) are configured under Settings → Notifications. See <Link className="text-primary hover:underline" href="/docs/webhooks">Webhooks and notifications</Link>.</Note>
     </>
   );
 }

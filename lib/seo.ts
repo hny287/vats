@@ -1,4 +1,5 @@
 import type { Metadata } from 'next';
+import { connection } from 'next/server';
 import { DOCS } from '@/components/site/docs';
 
 /**
@@ -10,6 +11,12 @@ export const SITE_TAGLINE = 'Voice Agent Test Simulator';
 export const SITE_DESCRIPTION = 'Open-source, self-hosted testing for voice AI agents. A tester agent calls your agent on Vapi, Bolna or your own stack, every word and silence is measured from the audio, and a judge scores each case against your rubric. Your data never leaves your server.';
 
 export const siteUrl = () => (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
+
+/** The site URL, read per request on a server (each install's own address); fixed at build time in the static export. */
+export async function liveSiteUrl() {
+  if (!process.env.VATS_STATIC) await connection();
+  return siteUrl();
+}
 
 export const SITE_PAGES: { path: string; title: string; description: string }[] = [
   { path: '/', title: `${SITE_NAME}: ${SITE_TAGLINE}`, description: SITE_DESCRIPTION },
@@ -54,7 +61,7 @@ export function pageMeta(path: string): Metadata {
   return {
     title, description: p.description,
     alternates: { canonical: path },
-    openGraph: { title: path === '/' ? p.title : `${p.title} · ${SITE_NAME}`, description: p.description, url: path, siteName: SITE_NAME, type: 'website', images: ['/opengraph-image'] },
-    twitter: { card: 'summary_large_image', images: ['/opengraph-image'], title: path === '/' ? p.title : `${p.title} · ${SITE_NAME}`, description: p.description },
+    openGraph: { title: path === '/' ? p.title : `${p.title} · ${SITE_NAME}`, description: p.description, url: path, siteName: SITE_NAME, type: 'website', images: [{ url: '/og.png', width: 1200, height: 630, alt: `${SITE_NAME}: ${SITE_TAGLINE}` }] },
+    twitter: { card: 'summary_large_image', images: ['/og.png'], title: path === '/' ? p.title : `${p.title} · ${SITE_NAME}`, description: p.description },
   };
 }

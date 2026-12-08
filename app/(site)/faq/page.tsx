@@ -1,4 +1,5 @@
 import { pageMeta } from '@/lib/seo';
+import Link from 'next/link';
 import { PageHead, Section } from '@/components/site/shell';
 import { PLANNED_PLATFORMS, PLATFORMS, STATUS_LABEL, type PlatformStatus } from '@/lib/mock';
 
@@ -32,7 +33,7 @@ export default function Faq() {
       <PageHead eyebrow="FAQ" title="Questions people ask." />
       <Section title="Answers">
         <div className="grid gap-10 lg:grid-cols-[1fr_2fr]">
-        <p className="max-w-sm text-muted-foreground">Can’t find what you need? The <a href="/docs" className="text-primary hover:underline">documentation</a> covers setup, architecture and every integration in detail.</p>
+        <p className="max-w-sm text-muted-foreground">Can’t find what you need? The <Link href="/docs" className="text-primary hover:underline">documentation</Link> covers setup, architecture and every integration in detail.</p>
         <div className="border-t">
           {faq.map(([q, a]) => (
             <details key={q} className="group border-b">

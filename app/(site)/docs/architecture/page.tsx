@@ -1,4 +1,5 @@
 import { pageMeta } from '@/lib/seo';
+import Link from 'next/link';
 import { C, DocTitle, H2, Note, P, Pre, Table, UL } from '@/components/site/docs';
 import { Architecture as Diagram } from '@/components/site/visuals';
 
@@ -48,7 +49,7 @@ target platform ⇄ session ⇄ bridge "target" ┘`}</Pre>
 
       <H2>What is swappable</H2>
       <UL items={[
-        <><strong>Platform connectors:</strong> one file plus one line in <C>lib/adapters/platform/index.ts</C>. See <a href="/docs/extending" className="text-primary hover:underline">Writing an adapter</a>.</>,
+        <><strong>Platform connectors:</strong> one file plus one line in <C>lib/adapters/platform/index.ts</C>. See <Link href="/docs/extending" className="text-primary hover:underline">Writing an adapter</Link>.</>,
         <><strong>STT providers:</strong> one line in the provider table in <C>worker/stt.ts</C>.</>,
         <><strong>LLMs:</strong> Anthropic, OpenAI and Azure OpenAI natively; anything else through an OpenAI-compatible base URL (<C>lib/server/llm.ts</C>).</>,
         <><strong>VAD:</strong> <C>VadAdapter</C> in <C>lib/engine/vad.ts</C>; Silero and energy are built in.</>,

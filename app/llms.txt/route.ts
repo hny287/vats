@@ -1,13 +1,14 @@
 import { DOCS } from '@/components/site/docs';
-import { SITE_DESCRIPTION, SITE_NAME, SITE_PAGES, SITE_TAGLINE, siteUrl } from '@/lib/seo';
+import { SITE_DESCRIPTION, SITE_NAME, SITE_PAGES, SITE_TAGLINE, liveSiteUrl } from '@/lib/seo';
 import { INSTALL_PROMPT } from '@/lib/install-prompt';
 import { VERSION } from '@/lib/version';
 
-export const dynamic = 'force-dynamic';
+// Required by the static export. On a server, liveSiteUrl() still makes this run per request.
+export const revalidate = false;
 
 /** llms.txt (llmstxt.org): what VATS is and where everything is, for AI assistants. Built from the same tables as the site. */
-export function GET() {
-  const base = siteUrl();
+export async function GET() {
+  const base = await liveSiteUrl();
   const page = (path: string) => SITE_PAGES.find((p) => p.path === path)!;
   const link = (path: string, title?: string) => { const p = page(path); return `- [${title ?? p.title}](${base}${path}): ${p.description}`; };
   const body = [

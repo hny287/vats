@@ -11,7 +11,7 @@ A tester agent calls yours, works through your test cases out loud, and VATS sco
 
 <a href="https://github.com/hny287/vats/releases"><img alt="Release" src="https://img.shields.io/github/v/release/hny287/vats?label=release&color=0f62fe"></a> <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-0f62fe"></a> <a href="#quick-start"><img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED?logo=docker&logoColor=white"></a> <a href="#privacy-and-security"><img alt="Telemetry: none" src="https://img.shields.io/badge/telemetry-none-24a148"></a> <a href="https://nextjs.org"><img alt="Next.js 15" src="https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white"></a> <a href="https://www.postgresql.org"><img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white"></a> <a href="https://livekit.io"><img alt="LiveKit" src="https://img.shields.io/badge/LiveKit-WebRTC-1f1f1f?logo=livekit&logoColor=white"></a> <a href="#contributing"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-08bdba"></a>
 
-[Quick start](#quick-start) · [Features](#features) · [Platforms](#platforms) · [Docs](#documentation) · [API](#api) · [Releases](https://github.com/hny287/vats/releases)
+[Website](https://hny287.github.io/vats/) · [Quick start](#quick-start) · [Features](#features) · [Platforms](#platforms) · [Docs](#documentation) · [API](#api) · [Releases](https://github.com/hny287/vats/releases)
 
 <img src=".github/assets/banner.png" alt="VATS: test your voice agents the way callers use them" width="820">
 
@@ -293,7 +293,11 @@ test/                self-checks and local test agents
 
 ### Website only
 
-`pnpm build:site` (or `SITE_ONLY=1 next build`) builds just the public website and documentation, with no database, secrets or application: every app page and API route returns 404. It builds into `.next-site/`, so it never overwrites the application build. Serve it with `pnpm start:site`. Application route files are named `page.app.tsx`, `route.app.ts` and so on; that suffix is what keeps them out of this build, so new app routes need it too.
+`pnpm build:site` (or `SITE_ONLY=1 next build`) builds just the public website and documentation, with no database, secrets or application: every app page and API route returns 404. It builds into `.next-site/`, so it never overwrites the application build. Serve it with `pnpm start:site`.
+
+Add `STATIC=1` to export plain files for static hosting instead, with `BASE_PATH` for a sub-path and `PUBLIC_URL` set to the full address. That is how [the public site](https://hny287.github.io/vats/) is published to GitHub Pages on every push to `main` (`.github/workflows/pages.yml`).
+
+Application route files (and the middleware) are named `page.app.tsx`, `route.app.ts`, `middleware.app.ts` and so on; that suffix is what keeps them out of these builds, so new app routes need it too.
 
 ## Known limitations
 

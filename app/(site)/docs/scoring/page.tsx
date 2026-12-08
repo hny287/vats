@@ -1,4 +1,5 @@
 import { pageMeta } from '@/lib/seo';
+import Link from 'next/link';
 import { C, DocTitle, H2, H3, Note, P, Pre, Table, UL } from '@/components/site/docs';
 
 export const metadata = pageMeta('/docs/scoring');
@@ -15,7 +16,7 @@ export default function Scoring() {
         ['Scope', <><C key="t">turn</C>, <C key="c">case</C>, <C key="l">call</C></>, 'Case and turn criteria are scored once per case segment; call criteria once for the whole call.'],
         ['Weight', 'Number', 'Share of the overall score.'],
         ['Rollup', <><C key="mm">mean</C> or <C key="w">worst</C></>, 'How per-case values become the criterion’s run value, and how a turn-scoped judge combines per-turn ratings.'],
-        ['Metric', 'A metric name', <>Measured criteria only, e.g. <C key="p">latency_p50</C>. See <a href="/docs/measurement" className="text-primary hover:underline">Measurement</a>.</>],
+        ['Metric', 'A metric name', <>Measured criteria only, e.g. <C key="p">latency_p50</C>. See <Link href="/docs/measurement" className="text-primary hover:underline">Measurement</Link>.</>],
         ['Rubric', 'Bands or levels', 'Every criterion has one, measured ones included.'],
       ]} />
 
@@ -46,13 +47,13 @@ export default function Scoring() {
         'Scores run from 0 to 100; higher is always better.',
       ]} />
       <Note>A criterion that couldn’t be scored is left out of both sums instead of counting as zero, and the report says why: no judge model configured, no transcript for that stretch, the metric wasn’t measured, the judge couldn’t decide, or the judge found the criterion “not tested” in that case.</Note>
-      <Note warn>A case the call never reached is different: it scores 0 on every criterion, with the reason “Not reached”, and the run is marked incomplete. See <a href="/docs/runs#incomplete-runs" className="text-primary hover:underline">Run lifecycle</a>.</Note>
+      <Note warn>A case the call never reached is different: it scores 0 on every criterion, with the reason “Not reached”, and the run is marked incomplete. See <Link href="/docs/runs#incomplete-runs" className="text-primary hover:underline">Run lifecycle</Link>.</Note>
 
       <H2>What the report shows</H2>
       <UL items={[
         'Next to each score, the report explains the scale from the sheet’s own rubric: for a judged criterion, what 0 and 100 mean (its lowest and highest level labels); for a measured one, its bands. Nothing is hardcoded per criterion name.',
         'Criteria that scored 0 are highlighted.',
-        <>Silence criteria count only the target’s silences: a gap counts when the target is the one who speaks next. See <a href="/docs/measurement" className="text-primary hover:underline">Measurement</a>.</>,
+        <>Silence criteria count only the target’s silences: a gap counts when the target is the one who speaks next. See <Link href="/docs/measurement" className="text-primary hover:underline">Measurement</Link>.</>,
       ]} />
 
       <H2>Pass rate</H2>

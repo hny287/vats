@@ -1,4 +1,5 @@
 import { pageMeta } from '@/lib/seo';
+import Link from 'next/link';
 import { C, DocTitle, H2, Note, P, Pre, Table, UL } from '@/components/site/docs';
 
 export const metadata = pageMeta('/docs/runs');
@@ -10,7 +11,7 @@ export default function Runs() {
 
       <H2>Starting runs</H2>
       <UL items={[
-        <><strong>Run test</strong>: pick a tester, a target, a suite and a sheet. Or start it from the <a href="/docs/api" className="text-primary hover:underline">REST API</a>.</>,
+        <><strong>Run test</strong>: pick a tester, a target, a suite and a sheet. Or start it from the <Link href="/docs/api" className="text-primary hover:underline">REST API</Link>.</>,
         <><strong>Batches</strong>: one tester, suite and sheet against up to 20 targets, each pair repeated up to 5 times, with the batch’s own limit on how many run at once.</>,
         <><strong>Schedules</strong>: a batch that starts hourly, daily or weekly, at a time in the workspace time zone (Settings → General).</>,
       ]} />
@@ -108,7 +109,7 @@ After the last case, say goodbye and end the session.
         'Ends when you press Stop, when the agent hangs up, or after 10 minutes.',
         'Both sides are recorded, and the cost is read from the platform where it reports one.',
         'Needs the run:create permission, and counts toward the rooms-at-the-same-time limit like a run.',
-        <>The browser must be allowed to use the microphone. Behind nginx, send <C>Permissions-Policy: microphone=(self)</C>; see <a href="/docs/deploy" className="text-primary hover:underline">Production deployment</a>.</>,
+        <>The browser must be allowed to use the microphone. Behind nginx, send <C>Permissions-Policy: microphone=(self)</C>; see <Link href="/docs/deploy" className="text-primary hover:underline">Production deployment</Link>.</>,
         'Bolna sends no live transcript, so a Talk session with a Bolna agent shows none yet.',
       ]} />
     </>

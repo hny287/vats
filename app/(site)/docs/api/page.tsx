@@ -1,4 +1,5 @@
 import { pageMeta } from '@/lib/seo';
+import Link from 'next/link';
 import { C, DocTitle, H2, Note, P, Pre, Table } from '@/components/site/docs';
 
 export const metadata = pageMeta('/docs/api');
@@ -46,7 +47,7 @@ x-api-key: vats_live_…`}</Pre>
       <Table head={['Field', 'Type', '']} rows={[
         [<C key="1">tester</C>, 'string', 'Required'], [<C key="2">target</C>, 'string', 'Required'], [<C key="3">suite</C>, 'string', 'Required'], [<C key="4">sheet</C>, 'string', 'Required'],
         [<C key="5">wait</C>, 'boolean', 'Hold the request until the run is done, stopped or error, up to 30 minutes. Default false.'],
-        [<C key="6">brief</C>, <><C key="o">off</C>, <C key="r">role</C> or <C key="f">full</C></>, <>What the tester is told about the target: nothing, its opening line and role (default), or also its instructions. See <a key="l" href="/docs/runs#tell-the-tester-about-the-target" className="text-primary hover:underline">Run lifecycle</a>.</>],
+        [<C key="6">brief</C>, <><C key="o">off</C>, <C key="r">role</C> or <C key="f">full</C></>, <>What the tester is told about the target: nothing, its opening line and role (default), or also its instructions. See <Link key="l" href="/docs/runs#tell-the-tester-about-the-target" className="text-primary hover:underline">Run lifecycle</Link>.</>],
       ]} />
       <Pre title="request">{`curl -X POST https://vats.example.com/api/v1/runs \\
   -H "Authorization: Bearer $VATS_KEY" \\
@@ -62,7 +63,7 @@ x-api-key: vats_live_…`}</Pre>
       <H2 id="get">GET /api/v1/runs/:id</H2>
       <P>Needs <C>run:read</C>.</P>
       <Pre title="response">{runJson}</Pre>
-      <P>Scores are out of 100. <C>passRate</C> is a percentage (see <a href="/docs/scoring#pass-rate" className="text-primary hover:underline">Pass rate</a>), or null when the sheet has no Outcome criteria. Criteria that couldn’t be scored are left out; a case the call never reached scores 0.</P>
+      <P>Scores are out of 100. <C>passRate</C> is a percentage (see <Link href="/docs/scoring#pass-rate" className="text-primary hover:underline">Pass rate</Link>), or null when the sheet has no Outcome criteria. Criteria that couldn’t be scored are left out; a case the call never reached scores 0.</P>
 
       <H2 id="stop">POST /api/v1/runs/:id/stop</H2>
       <P>Needs <C>run:stop</C>. A queued run is stopped at once; a run in progress is asked to stop and what was recorded is still scored. Answers <C>202</C> with the run, or <C>409</C> if it has already finished.</P>
