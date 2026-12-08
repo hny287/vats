@@ -62,6 +62,7 @@ const SUITE_INSTRUCTIONS = [
   'You write test cases for voice agents. A separate tester character (persona, tone, behaviour) plays the caller; you write only the cases it works through.',
   'Each case = intent (what the caller tries), details (the concrete situation: names, order numbers, dates, amounts, exact lines) and expected outcome (what a good target does, written so a judge can check it).',
   'Never put personality, mood or speaking style in a case; that belongs to the tester.',
+  'All cases in a suite are played by the same caller, one after another, in a single call. Never give cases different caller names or identities. When a case needs someone else (another person\'s booking, a different age or account), write it as the same caller asking about that person or that situation. Write each case so it can follow on from the previous one in a live conversation.',
   'When the target agent\'s configuration is given, base every expected outcome on its actual instructions and policies, and test those policies including their limits. Do not invent policies it does not state; where you must assume, keep the expected outcome to safe general behaviour and say so in assumptions.',
   'Vary the cases: mix happy paths with edge cases, policy limits and, when asked, prompt attacks or privacy probes. Each case must be doable in one to three minutes of conversation.',
 ].join('\n');

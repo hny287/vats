@@ -33,6 +33,10 @@ const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Ob
 function briefing(cases: CaseRow[], aboutTarget?: string) {
   return [
     'Stay in persona. Cover every case below in this one call.',
+    'Never go silent. Whenever the agent finishes speaking, answer out loud, and after every tool call say your next line straight away. Silence ends the call and the remaining cases are lost.',
+    'You are one caller for the whole call. If a case names a different caller, or details that clash with what you already said, keep your own name and identity and adapt it: present it as a related situation (asking on behalf of a friend or family member, a second question, or changed plans). Never introduce yourself as a new person.',
+    'Let the agent finish its turn before you move on. If it just asked you something, answer briefly first, then steer into your next case.',
+    'Everything you write is spoken aloud on the call. Write only what the caller says: no notes, stage directions or instructions to yourself.',
     'Keep the call open until all cases are done: many agents wrap up and hang up as soon as you agree, confirm or say goodbye.',
     'So raise the open-ended cases first (questions, objections, requests), and leave anything that lets the agent finish (agreeing, confirming, accepting) for your last case.',
     'If the agent starts to close the call before you are done, do not say goodbye: bring up your next case instead.',
@@ -41,6 +45,22 @@ function briefing(cases: CaseRow[], aboutTarget?: string) {
     ...cases.map((c) => [`[${c.key}] ${c.title}`, `  intent: ${c.intent}`, `  expected outcome: ${c.expected}`, ...(c.details ? [`  details: ${c.details}`] : [])].join('\n')),
     ...(aboutTarget ? ['', aboutTarget] : []),
   ].join('\n');
+}
+
+/**
+ * Why a run ended before every case was reached, in words. The end reason is "<side>: <platform reason>". When the
+ * tester started a case and never spoke after it, that's the real cause, whatever the platform reported.
+ */
+export function explainEnd(endReason: string, markers: { kind: string; key: string; at: number }[], turns: { side: string; start: number }[]) {
+  const lastStart = [...markers].reverse().find((m) => m.kind === 'case_start');
+  if (lastStart && !turns.some((t) => t.side === 'tester' && t.start >= lastStart.at))
+    return `The tester started ${lastStart.key} but never spoke after it, so the call ended (${endReason}).`;
+  const [side, reason = ''] = endReason.split(/:\s*/, 2);
+  const who = side === 'tester' ? 'The tester' : side === 'target' ? 'The target' : 'The call';
+  if (/silence/i.test(reason)) return `${who} went silent and its platform hung up (${reason}).`;
+  if (/connection closed|disconnect/i.test(reason)) return `${who}'s connection closed (${reason}).`;
+  if (/ended|hang|hung/i.test(reason)) return `${who} hung up (${reason}).`;
+  return `The call ended early: ${endReason}.`;
 }
 
 /** Whether a target opens the call with a greeting (then the tester must listen first). See lib/target-brief.ts. */
@@ -264,6 +284,8 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
   const sides = { tester: sideReport('tester', readWav(path.join(dir, 'tester.wav')).samples, segs, ts), target: sideReport('target', readWav(path.join(dir, 'target.wav')).samples, segs, ts) };
   const reached = cases.filter((c) => cs.some((s) => s.key === c.key)), missed = cases.filter((c) => !reached.includes(c));
   if (missed.length) log(runId, `${reached.length} of ${cases.length} cases reached; not reached: ${missed.map((c) => c.key).join(', ')}`);
+  const endNote = missed.length ? explainEnd(endReason, markers, ts) : null;
+  if (endNote) log(runId, endNote);
   const { rows, overall, perCase } = await scoreRun({ criteria, cases: reached, missed, caseMetrics, callMetrics, turns: ts, judge });
 
   await db.transaction().execute(async (tx) => {
@@ -280,7 +302,7 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
     const outcome = rows.filter((r) => r.caseKey && r.criterion.category === 'Outcome' && r.scored);
     await tx.updateTable('runs').set({
       status: o.status, score: ts.length ? overall : null, ended_at: o.rescore && run.ended_at ? new Date(run.ended_at).toISOString() : now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
-      metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, passRate: outcome.length ? Math.round((outcome.filter((r) => r.level !== null && r.level === r.maxLevel).length / outcome.length) * 100) : null, endReason, perCase, coverage: { reached: reached.length, total: cases.length, missed: missed.map((c) => c.key) }, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
+      metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, endNote, passRate: outcome.length ? Math.round((outcome.filter((r) => r.level !== null && r.level === r.maxLevel).length / outcome.length) * 100) : null, endReason, perCase, coverage: { reached: reached.length, total: cases.length, missed: missed.map((c) => c.key) }, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
     }).where('id', '=', runId).execute();
   });
   log(runId, `done: score ${overall ?? 'n/a'}, ${ts.length} turns, ${cs.length} case segments, p50 ${callMetrics.latency_p50} ms`);

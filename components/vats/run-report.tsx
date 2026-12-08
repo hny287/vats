@@ -312,6 +312,7 @@ export function RunReport({ run, d, rescores = [], brief }: { run: HistRun; d: R
     <div className="grid gap-6">
       {run.status === 'stopped' && <Alert><AlertTitle>Stopped early</AlertTitle><AlertDescription>Cases that finished were scored; the rest were not run.</AlertDescription></Alert>}
       {notJudged && <Alert><AlertTitle>Judged criteria were not scored</AlertTitle><AlertDescription>No judge model was configured for this run, so only measured criteria count toward the score. Add one on <Link className="underline" href="/providers">Scorer models</Link>, then run again.</AlertDescription></Alert>}
+      {typeof m.endNote === 'string' && <Alert><AlertTitle>Ended before every case was reached</AlertTitle><AlertDescription>{m.endNote} Cases not reached score 0.</AlertDescription></Alert>}
       {typeof m.endReason === 'string' && m.endReason.startsWith('error') && <Alert variant="destructive"><AlertTitle>Ended with an error</AlertTitle><AlertDescription>{m.endReason}</AlertDescription></Alert>}
 
       <SummaryCard runId={run.id} summary={(m as { summary?: Summary }).summary} crit={crit} runLevel={runLevel} canRegenerate
