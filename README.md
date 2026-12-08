@@ -1,8 +1,51 @@
-# VATS: Voice Agent Test Simulator
+<div align="center">
 
-Test voice agents by having them talk to each other.
+<img src=".github/assets/icon.svg" alt="VATS" width="96" height="96">
 
-VATS puts a **tester agent** (a caller with a persona) and **your agent** in the same room, has them work through your test cases out loud, and scores every call on latency, speech and behaviour. Both agents stay on the platforms where they already run. VATS doesn't host agents, place phone calls or use SIP.
+# VATS
+
+### Voice Agent Test Simulator
+
+**Let a voice agent test your voice agent.**<br>
+A tester agent calls yours, works through your test cases out loud, and VATS scores every turn.
+
+<a href="https://github.com/hny287/vats/releases"><img alt="Release" src="https://img.shields.io/github/v/release/hny287/vats?label=release&color=0f62fe"></a> <a href="LICENSE"><img alt="License: GPL-3.0" src="https://img.shields.io/badge/license-GPL--3.0-0f62fe"></a> <a href="#quick-start"><img alt="Self-hosted" src="https://img.shields.io/badge/self--hosted-Docker%20Compose-2496ED?logo=docker&logoColor=white"></a> <a href="#privacy-and-security"><img alt="Telemetry: none" src="https://img.shields.io/badge/telemetry-none-24a148"></a> <a href="https://nextjs.org"><img alt="Next.js 15" src="https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white"></a> <a href="https://www.postgresql.org"><img alt="PostgreSQL 16" src="https://img.shields.io/badge/PostgreSQL-16-4169E1?logo=postgresql&logoColor=white"></a> <a href="https://livekit.io"><img alt="LiveKit" src="https://img.shields.io/badge/LiveKit-WebRTC-1f1f1f?logo=livekit&logoColor=white"></a> <a href="#contributing"><img alt="PRs welcome" src="https://img.shields.io/badge/PRs-welcome-08bdba"></a>
+
+[Quick start](#quick-start) · [Features](#features) · [Platforms](#platforms) · [Docs](#documentation) · [API](#api) · [Releases](https://github.com/hny287/vats/releases)
+
+<img src=".github/assets/banner.png" alt="VATS: test your voice agents the way callers use them" width="820">
+
+</div>
+
+## Contents
+
+- [Why VATS](#why-vats)
+- [How it works](#how-it-works)
+- [Features](#features)
+- [Platforms](#platforms)
+- [Quick start](#quick-start)
+- [Configuration](#configuration)
+- [API](#api)
+- [Documentation](#documentation)
+- [Privacy and security](#privacy-and-security)
+- [Contributing](#contributing)
+- [Known limitations](#known-limitations)
+- [License](#license)
+
+## Why VATS
+
+Text evals can't hear what breaks a voice call: slow answers, talking over the caller, long silences, an agent that forgets the policy halfway through. VATS tests voice agents the way callers use them, over audio, and turns each call into a score you can argue with.
+
+- **Your agents stay where they are.** VATS opens a session on each agent's own platform. No re-hosting, no phone numbers, no SIP.
+- **Measured, not guessed.** Latency, talk-overs and silences come from the recorded audio of each side.
+- **Judged against your rubric.** An LLM of your choice scores each case, quotes its evidence, and a person can override it.
+- **Yours, end to end.** Open source and self-hosted. Your keys, your data, no telemetry.
+
+## How it works
+
+<img src=".github/assets/home.png" alt="An example run: tester and agent waveforms with case markers, gaps and a talk-over" width="100%">
+
+VATS puts a **tester agent** (a caller with a persona) and **your agent** in the same room, has them work through your test cases out loud, and scores every call on latency, speech and behaviour.
 
 ```
 tester platform ⇄ session ⇄ bridge "tester" ┐
@@ -10,7 +53,16 @@ tester platform ⇄ session ⇄ bridge "tester" ┐
 target platform ⇄ session ⇄ bridge "target" ┘                              └─ measure → judge → report
 ```
 
-## What it does
+1. **Connect:** add a platform key. VATS lists the agents already on that account.
+2. **Brief:** pick or create a tester character, a test suite and a scoring sheet. The tester gets every case at call time.
+3. **Converse:** both agents meet in a fresh room and talk. Listen in live if you like.
+4. **Score:** measured criteria come from the audio, judged ones from your LLM. One report per run, with a summary of what to improve.
+
+<img src=".github/assets/system-map.png" alt="System map: Caddy, web app, worker, Postgres, LiveKit and recordings on your server; voice platforms, AI models, notifications and S3 outside" width="100%">
+
+## Features
+
+<img src=".github/assets/report.png" alt="Example report: weighted criteria with rubric levels and the judge's evidence" width="100%">
 
 - **One room per run.** VATS creates a LiveKit room (`run-<id>`) on its own server, opens a session on each agent's platform through its API and bridges both into the room. Runs share nothing, so they can run concurrently. Settings → Room server → "Rooms at the same time" (default 10) caps how many rooms are open at once; runs and Talk sessions wait for a free room.
 - **Measured from the audio.** Each side is recorded on its own track. Voice activity detection (Silero or energy) gives turn latency (p50, p90, max), talk-overs, long silences, barge-in yield and time to first word. Only the target's silences count (slow to answer or pausing mid-turn), not the tester's thinking time. No diarisation needed.
@@ -44,7 +96,42 @@ target platform ⇄ session ⇄ bridge "target" ┘                             
 
 ## Quick start
 
-Requirements: Node.js 22, pnpm 11, PostgreSQL 16, Docker (for LiveKit only).
+### Docker Compose (recommended)
+
+Everything in containers (Postgres, migrations, web app, worker, LiveKit and Caddy for HTTPS) on one network:
+
+```bash
+git clone https://github.com/hny287/vats.git && cd vats
+cp docker/.env.example docker/.env      # set your domain, three secrets and the server's public IP
+docker compose -f docker/compose.yml --env-file docker/.env up -d --build
+```
+
+Open `https://<your domain>` and create the admin account (the first user becomes admin). Then connect a platform, pick a tester and a target, write a suite and a scoring sheet, add a judge model, and press **Run**. See [docker/README.md](docker/README.md) for every option.
+
+### With your AI coding agent
+
+<details>
+<summary>Paste this prompt into Claude Code, Cursor, Codex or any coding agent that can run commands on your server.</summary>
+
+```text
+Install VATS (Voice Agent Test Simulator) on this machine with Docker Compose.
+
+1. Check that Docker and the Compose plugin are installed (`docker compose version`). If they aren't, tell me how to install them for this OS and stop.
+2. Clone https://github.com/hny287/vats.git into ./vats and go into that folder.
+3. Copy docker/.env.example to docker/.env. Generate POSTGRES_PASSWORD, APP_SECRET and LIVEKIT_API_SECRET with `openssl rand -hex 32` and write them into docker/.env. Never print the secrets.
+4. Ask me for my domain (or use localhost just to try it) and this server's public IP, then set VATS_DOMAIN and LIVEKIT_NODE_IP. If ports 80 or 443 are already in use, set VATS_HTTP_PORT / VATS_HTTPS_PORT to free ports and tell me.
+5. Run: docker compose -f docker/compose.yml --env-file docker/.env up -d --build
+6. Wait until `docker compose -f docker/compose.yml ps` shows web healthy and migrate exited 0, then check that https://<domain>/api/health answers "ok": true.
+7. Tell me to open UDP 50000-50100 and TCP 7881 in the firewall, to back up docker/.env (APP_SECRET encrypts stored keys), and to open https://<domain> and create the admin account.
+
+If anything differs from this, follow docker/README.md in the repository.
+```
+
+</details>
+
+### From source
+
+Requirements: Node.js 22, pnpm, PostgreSQL 16, Docker (for LiveKit only).
 
 ```bash
 git clone https://github.com/hny287/vats.git && cd vats
@@ -55,7 +142,7 @@ psql -c "CREATE ROLE vats LOGIN PASSWORD 'choose-a-password';"
 psql -c "CREATE DATABASE vats OWNER vats;"
 
 # configuration
-cp .env.example .env          # fill in the values below
+cp .env.example .env          # fill in the values in Configuration below
 pnpm db:migrate
 
 # LiveKit (on a server, set LIVEKIT_NODE_IP in .env to its public IP first)
@@ -66,22 +153,19 @@ pnpm dev                      # web app on http://localhost:3000
 pnpm worker                   # run worker
 ```
 
-Open the app, create the admin account (the first user becomes admin), connect a platform, pick a tester and a target, write a suite and a scoring sheet, add a judge model, and press **Run**.
+> [!TIP]
+> No platform account yet? `pnpm test:agents` starts two local agents that speak prerecorded clips, and `pnpm smoke` queues a two-case run against them.
 
-No platform account yet? `pnpm test:agents` starts two local agents that speak prerecorded clips, and `pnpm smoke` queues a two-case run against them.
+### Production without Docker
 
-### Docker
+Build with `pnpm build`, run `next start` (e.g. `pnpm start -p 3200`) and `pnpm worker` under pm2 or systemd, and put nginx with HTTPS in front. Proxy `/rtc` to LiveKit for live listening and Talk, open UDP 50000-50100 and TCP 7881, and allow long requests (`proxy_read_timeout 1800s`) for API calls that wait for a run. Talk needs the microphone: if nginx sets a `Permissions-Policy` header, it must include `microphone=(self)`. Full guide: `/docs/deploy` on a running instance.
 
-Everything in containers (Postgres, migrations, web app, worker, LiveKit and Caddy for HTTPS) on one network:
+After a code change, rebuild and restart the web app; worker changes need a worker restart.
 
-```bash
-cp docker/.env.example docker/.env      # fill it in
-docker compose -f docker/compose.yml --env-file docker/.env up -d --build
-```
+## Configuration
 
-See [docker/README.md](docker/README.md). The repo-root `docker-compose.yml` runs only LiveKit, for the setup above.
-
-### Environment
+<details>
+<summary>Environment variables</summary>
 
 | Variable | Purpose |
 |---|---|
@@ -97,11 +181,7 @@ See [docker/README.md](docker/README.md). The repo-root `docker-compose.yml` run
 
 Everything else (platforms, models, run limits, retention, S3 storage, notifications) is configured in the app.
 
-### Production
-
-Build with `pnpm build`, run `next start` (e.g. `pnpm start -p 3200`) and `pnpm worker` under pm2 or systemd, and put nginx with HTTPS in front. Proxy `/rtc` to LiveKit for live listening and Talk, open UDP 50000-50100 and TCP 7881, and allow long requests (`proxy_read_timeout 1800s`) for API calls that wait for a run. Talk needs the microphone: if nginx sets a `Permissions-Policy` header, it must include `microphone=(self)`. Full guide: `/docs/deploy` on a running instance.
-
-After a code change, rebuild and restart the web app; worker changes need a worker restart.
+</details>
 
 ## API
 
@@ -130,42 +210,12 @@ Errors: `401` missing, unknown, expired or revoked key; `403` the key lacks a pe
 
 Signed-in users with `run:read` can also export runs: `GET /api/export/runs?format=csv|json&days=N`.
 
-## Scripts
-
-| Command | Does |
-|---|---|
-| `pnpm dev` / `pnpm build` / `pnpm start` | Web app (development, build, production) |
-| `pnpm worker` | Run worker |
-| `pnpm db:migrate` / `pnpm db:down` | Apply / roll back migrations (`db/migrations`) |
-| `pnpm db:types` | Regenerate `lib/server/db-types.ts` after a migration |
-| `pnpm user:add <email> "<name>" [role]` | Add a user (password asked at a hidden prompt). Role: `admin` (default), `member`, `viewer` or a custom role id |
-| `pnpm test:agents` / `pnpm smoke [sheetId]` | Local test agents and an end-to-end run |
-| `pnpm tsx test/<name>.check.mts` | Focused self-checks: `alerts`, `assist`, `audio`, `bolna`, `greets`, `measure`, `permissions`, `schedule`, `splitter`, `stt`, `target-brief`, `webrtc`, `ws-session` |
-| `pnpm db:seed` | Sample data for development only; refuses once real data exists |
-
-## Project layout
-
-```
-app/(site)/          public website and documentation (/docs)
-app/(app)/           the product UI (signed in)
-app/api/             REST API, case-marker webhook, live listening, recordings
-components/          UI (shadcn/ui); components/site for the website
-lib/adapters/platform/   one connector per voice platform
-lib/engine/          audio format (PCM16 mono 16 kHz, 20 ms frames), voice activity detection
-lib/server/          database, auth, vault, notifications, storage, LLM selection
-worker/              run execution: rooms, bridges, measurement, scoring, judge, splitter, STT, alerts, retention
-db/migrations/       Kysely migrations
-docker/livekit/      LiveKit server config
-test/                self-checks and local test agents
-```
-
-## Adding a platform
-
-A platform connector is one file in `lib/adapters/platform/` implementing `PlatformAdapter` (`test`, `listAgents`, `getAgent`, `openSession`, and optionally tester creation, voices, models and transcripts), plus one line in `lib/adapters/platform/index.ts` and its credential fields in the platform list. Audio crosses the interface as PCM16 mono 16 kHz in 20 ms frames. See `/docs/extending`, and `/docs/custom-agent` for the WebSocket protocol if you'd rather not write a connector.
-
 ## Documentation
 
-Every running VATS serves the full documentation at `/docs` (and a machine-readable index at `/llms.txt` for AI assistants). On GitHub, each page links to its source:
+Every running VATS serves the full documentation at `/docs`, and a machine-readable index at `/llms.txt` for AI assistants. On GitHub, each page links to its source.
+
+<details>
+<summary>All documentation pages</summary>
 
 | Section | Page | Path on your VATS |
 | --- | --- | --- |
@@ -191,27 +241,59 @@ Every running VATS serves the full documentation at `/docs` (and a machine-reada
 | Reference | [Data model](app/%28site%29/docs/data-model/page.tsx) | `/docs/data-model` |
 | Reference | [Troubleshooting](app/%28site%29/docs/troubleshooting/page.tsx) | `/docs/troubleshooting` |
 
+</details>
+
+## Privacy and security
+
+> [!IMPORTANT]
+> **Your data stays on your server.** VATS sends nothing to its authors or to anyone else: no telemetry, no analytics, no phone-home, no account or licence check. The usage reporting that Next.js, Mastra and Better Auth do by default is switched off in code (`lib/server/db.ts`). VATS only connects to the services you add, with your keys (voice platforms, judge model, speech-to-text, notifications, S3), plus Let's Encrypt when you use the bundled Caddy. Use a local judge (Ollama, vLLM) to keep transcripts on your network too.
+
+Sign-in uses Better Auth: email and password (Argon2id hashes), two-factor (authenticator app and backup codes), password reset by email, and optional Google or Microsoft sign-in for existing users. Settings → Security can require two-factor and sets session length and lockout after failed attempts.
+
+Roles are Admin, Member, Viewer and any custom roles made in Settings → Team. Each role is a set of resource:action permissions (`lib/permissions.ts`), and pages, server actions and API routes check the exact permission. The audit log (Settings → Audit log) records who changed what, plus sign-ins and failed sign-ins.
+
+Platform, model and storage keys are encrypted at rest with a key derived from `APP_SECRET`. API keys are stored as SHA-256 hashes (Better Auth api-key plugin), carry their own permissions, can expire and are revocable. Webhooks are signed with HMAC-SHA256 (`X-VATS-Signature: sha256=<hmac>`). Marker and listen tokens are issued per run.
+
+## Contributing
+
+Issues and pull requests are welcome: [open an issue](https://github.com/hny287/vats/issues).
+
+### Adding a platform
+
+A platform connector is one file in `lib/adapters/platform/` implementing `PlatformAdapter` (`test`, `listAgents`, `getAgent`, `openSession`, and optionally tester creation, voices, models and transcripts), plus one line in `lib/adapters/platform/index.ts` and its credential fields in the platform list. Audio crosses the interface as PCM16 mono 16 kHz in 20 ms frames. See `/docs/extending`, and `/docs/custom-agent` for the WebSocket protocol if you'd rather not write a connector.
+
+### Project layout
+
+```
+app/(site)/          public website and documentation (/docs)
+app/(app)/           the product UI (signed in)
+app/api/             REST API, case-marker webhook, live listening, recordings
+components/          UI (shadcn/ui); components/site for the website
+lib/adapters/platform/   one connector per voice platform
+lib/engine/          audio format (PCM16 mono 16 kHz, 20 ms frames), voice activity detection
+lib/server/          database, auth, vault, notifications, storage, LLM selection
+worker/              run execution: rooms, bridges, measurement, scoring, judge, splitter, STT, alerts, retention
+db/migrations/       Kysely migrations
+docker/livekit/      LiveKit server config
+test/                self-checks and local test agents
+```
+
+### Scripts
+
+| Command | Does |
+|---|---|
+| `pnpm dev` / `pnpm build` / `pnpm start` | Web app (development, build, production) |
+| `pnpm worker` | Run worker |
+| `pnpm db:migrate` / `pnpm db:down` | Apply / roll back migrations (`db/migrations`) |
+| `pnpm db:types` | Regenerate `lib/server/db-types.ts` after a migration |
+| `pnpm user:add <email> "<name>" [role]` | Add a user (password asked at a hidden prompt). Role: `admin` (default), `member`, `viewer` or a custom role id |
+| `pnpm test:agents` / `pnpm smoke [sheetId]` | Local test agents and an end-to-end run |
+| `pnpm tsx test/<name>.check.mts` | Focused self-checks: `alerts`, `assist`, `audio`, `bolna`, `greets`, `measure`, `permissions`, `schedule`, `splitter`, `stt`, `target-brief`, `webrtc`, `ws-session` |
+| `pnpm db:seed` | Sample data for development only; refuses once real data exists |
+
 ### Website only
 
 `pnpm build:site` (or `SITE_ONLY=1 next build`) builds just the public website and documentation, with no database, secrets or application: every app page and API route returns 404. It builds into `.next-site/`, so it never overwrites the application build. Serve it with `pnpm start:site`. Application route files are named `page.app.tsx`, `route.app.ts` and so on; that suffix is what keeps them out of this build, so new app routes need it too.
-
-### Install with an AI coding agent
-
-Paste this into Claude Code, Cursor, Codex or any coding agent that can run commands on your server:
-
-```text
-Install VATS (Voice Agent Test Simulator) on this machine with Docker Compose.
-
-1. Check that Docker and the Compose plugin are installed (`docker compose version`). If they aren't, tell me how to install them for this OS and stop.
-2. Clone https://github.com/hny287/vats.git into ./vats and go into that folder.
-3. Copy docker/.env.example to docker/.env. Generate POSTGRES_PASSWORD, APP_SECRET and LIVEKIT_API_SECRET with `openssl rand -hex 32` and write them into docker/.env. Never print the secrets.
-4. Ask me for my domain (or use localhost just to try it) and this server's public IP, then set VATS_DOMAIN and LIVEKIT_NODE_IP. If ports 80 or 443 are already in use, set VATS_HTTP_PORT / VATS_HTTPS_PORT to free ports and tell me.
-5. Run: docker compose -f docker/compose.yml --env-file docker/.env up -d --build
-6. Wait until `docker compose -f docker/compose.yml ps` shows web healthy and migrate exited 0, then check that https://<domain>/api/health answers "ok": true.
-7. Tell me to open UDP 50000-50100 and TCP 7881 in the firewall, to back up docker/.env (APP_SECRET encrypts stored keys), and to open https://<domain> and create the admin account.
-
-If anything differs from this, follow docker/README.md in the repository.
-```
 
 ## Known limitations
 
@@ -220,16 +302,6 @@ If anything differs from this, follow docker/README.md in the repository.
 - A target that hangs up after one scenario ends the run early. The remaining cases count as not reached (by design: one run is one call).
 - Talk shows no transcript for Bolna yet: Bolna sends none during the call.
 - Storage, notifications and the room server are fixed implementations, not swappable adapters yet.
-
-## Security
-
-**Your data stays on your server.** VATS sends nothing to its authors or to anyone else: no telemetry, no analytics, no phone-home, no account or licence check. The usage reporting that Next.js, Mastra and Better Auth do by default is switched off in code (`lib/server/db.ts`). VATS only connects to the services you add, with your keys (voice platforms, judge model, speech-to-text, notifications, S3), plus Let's Encrypt when you use the bundled Caddy. Use a local judge (Ollama, vLLM) to keep transcripts on your network too.
-
-Sign-in uses Better Auth: email and password (Argon2id hashes), two-factor (authenticator app and backup codes), password reset by email, and optional Google or Microsoft sign-in for existing users. Settings → Security can require two-factor and sets session length and lockout after failed attempts.
-
-Roles are Admin, Member, Viewer and any custom roles made in Settings → Team. Each role is a set of resource:action permissions (`lib/permissions.ts`), and pages, server actions and API routes check the exact permission. The audit log (Settings → Audit log) records who changed what, plus sign-ins and failed sign-ins.
-
-Platform, model and storage keys are encrypted at rest with a key derived from `APP_SECRET`. API keys are stored as SHA-256 hashes (Better Auth api-key plugin), carry their own permissions, can expire and are revocable. Webhooks are signed with HMAC-SHA256 (`X-VATS-Signature: sha256=<hmac>`). Marker and listen tokens are issued per run.
 
 ## License
 
