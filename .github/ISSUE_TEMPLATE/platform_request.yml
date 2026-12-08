@@ -1,0 +1,45 @@
+name: Platform request
+description: Ask for a voice platform connector, or report on one that's in development.
+labels: [platform]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Current status of every connector: [Voice platforms](https://hny287.github.io/vats/docs/platforms/). A connector becomes "Available" only after it has run end to end against a real account, so reports from real accounts help most.
+  - type: input
+    id: platform
+    attributes:
+      label: Platform
+      placeholder: e.g. Retell, Synthflow, Ultravox
+    validations:
+      required: true
+  - type: dropdown
+    id: kind
+    attributes:
+      label: Request type
+      options:
+        - New connector
+        - Testing feedback on an in-development connector
+        - Problem with an existing connector
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: How would you use it?
+      multiple: true
+      options:
+        - As the target (the agent being tested)
+        - As the tester (the agent that calls)
+  - type: textarea
+    id: api
+    attributes:
+      label: How does the platform expose live audio?
+      description: Links to its API docs for starting a web or WebSocket session, listing agents, and fetching transcripts or cost. VATS doesn't use phone calls or SIP.
+  - type: checkboxes
+    id: help
+    attributes:
+      label: Can you help?
+      options:
+        - label: I can test it against a real account
+        - label: I'd like to write the adapter (see CONTRIBUTING.md → Adding a voice platform)

@@ -1,0 +1,87 @@
+name: Bug report
+description: Something in VATS doesn't work as documented.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting. **Never paste API keys, `.env` contents, or real customer transcripts or recordings.** Redact anything sensitive.
+        Security problem? Use [private reporting](https://github.com/hny287/vats/security/advisories/new) instead.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What you did, what you expected, and what happened instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Connect a Vapi account
+        2. Start a run with …
+        3. The report shows …
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Runs and calls (rooms, bridges, connection)
+        - Measurement (latency, talk-overs, silences)
+        - Scoring and the judge
+        - Tester agents
+        - Talk (browser sessions)
+        - Platforms and connectors
+        - Sign-in, roles and API keys
+        - REST API and webhooks
+        - Installation and Docker
+        - Website and docs
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: platform
+    attributes:
+      label: Voice platform involved
+      multiple: true
+      options:
+        - Not platform-specific
+        - Vapi
+        - Custom WebSocket
+        - Bolna
+        - ElevenLabs Agents
+        - Retell
+        - Telnyx
+        - LiveKit Agents
+  - type: input
+    id: version
+    attributes:
+      label: VATS version
+      description: Shown in the app sidebar, the site footer and `/api/health`.
+      placeholder: 0.1.0
+    validations:
+      required: true
+  - type: dropdown
+    id: install
+    attributes:
+      label: How do you run VATS?
+      options:
+        - Docker Compose (docker/compose.yml)
+        - From source (pnpm build / start + worker)
+        - Development (pnpm dev)
+    validations:
+      required: true
+  - type: input
+    id: run
+    attributes:
+      label: Run ID (if it's about a run)
+      description: From the run's address, e.g. /runs/<id>.
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs
+      description: Relevant web app or worker output (e.g. `docker compose logs worker`). Redact keys and personal data.
+      render: text

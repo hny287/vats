@@ -256,7 +256,7 @@ Platform, model and storage keys are encrypted at rest with a key derived from `
 
 ## Contributing
 
-Issues and pull requests are welcome: [open an issue](https://github.com/hny287/vats/issues).
+Issues and pull requests are welcome. Read [CONTRIBUTING.md](CONTRIBUTING.md) first: it covers the dev setup, checks to run, the ground rules (nothing leaves the user's server, nothing hardcoded) and how to add a platform. Then [open an issue](https://github.com/hny287/vats/issues/new/choose) or a pull request.
 
 ### Adding a platform
 
