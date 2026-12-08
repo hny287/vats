@@ -8,6 +8,7 @@ import { Code } from '@/components/site/shell';
 import { AsciiBg } from '@/components/site/ascii-bg';
 import { ExampleReport, RegressionChart, RunTimeline } from '@/components/site/visuals';
 import { SystemMap } from '@/components/site/system-map';
+import { ProductDemo } from '@/components/site/demo';
 import { DataBoundary } from '@/components/site/data-boundary';
 import { TesterCard } from '@/components/site/tester-card';
 import { CopyUrl } from '@/components/site/copy-url';
@@ -73,13 +74,31 @@ export default function Home() {
               <p className="max-w-[30rem] text-lg text-muted-foreground">A tester agent calls yours, works through your test cases out loud, and VATS scores every turn.</p>
               <div className="mt-8 flex flex-wrap gap-3">
                 <Button asChild><Link href="/get-started">Get started <ArrowRight data-icon="inline-end" /></Link></Button>
-                <Button asChild variant="outline" className="dark:border-white dark:bg-transparent dark:text-white dark:hover:bg-white dark:hover:text-[#0b0d12]"><Link href="/product">How it works</Link></Button>
+                <Button asChild variant="outline" className="dark:border-white dark:bg-transparent dark:text-white dark:hover:bg-white dark:hover:text-[#0b0d12]"><a href="#tour">Take the tour</a></Button>
               </div>
             </div>
           </div>
           <RunTimeline />
         </section>
       </div>
+
+      {/* second fold: the click-through product tour */}
+      <section id="tour" className="scroll-mt-16 border-t bg-muted/20">
+        <div className="mx-auto max-w-7xl px-6 py-24">
+          <div className="grid items-end gap-6 lg:grid-cols-[1.3fr_1fr]">
+            <div>
+              <p className="text-sm text-primary dark:text-[#78a9ff]">Interactive tour</p>
+              <h2 className="mt-3 text-3xl font-light md:text-5xl">Test an agent in two minutes, right here.</h2>
+            </div>
+            <p className="max-w-[34rem] text-muted-foreground">Click through VATS the way you&apos;d use it: connect a platform, pick a caller, choose the cases, set what good means, run the call and read the evidence. Your choices carry through to the score.</p>
+          </div>
+          <ul className="mt-8 flex flex-wrap gap-2 text-xs text-muted-foreground">
+            {['Pick one of 3 callers', 'Switch cases on and off', 'Re-weight the scoring sheet', 'Pause or listen in on the call', 'Override the judge', 'Set a CI threshold'].map((t) => <li key={t} className="flex items-center gap-1.5 rounded-full border bg-background px-3 py-1.5"><Check className="size-3.5 text-primary" aria-hidden />{t}</li>)}
+          </ul>
+          <div className="mt-12"><ProductDemo /></div>
+          <p className="mt-8 text-center text-xs text-muted-foreground">A guided tour with example data. No account, no sign-up, nothing sent anywhere.</p>
+        </div>
+      </section>
 
       {/* real numbers about the product */}
       <section className="border-b">

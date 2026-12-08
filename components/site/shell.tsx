@@ -8,7 +8,7 @@ import { CopyButton } from './copy-button';
 import { VERSION } from '@/lib/version';
 
 
-const nav = [['/product', 'Product'], ['/use-cases', 'Use cases'], ['/integrations', 'Integrations'], ['/docs', 'Docs'], ['/security', 'Security'], ['/faq', 'FAQ']];
+const nav = [['/product', 'Product'], ['/#tour', 'Demo'], ['/use-cases', 'Use cases'], ['/integrations', 'Integrations'], ['/docs', 'Docs'], ['/security', 'Security'], ['/faq', 'FAQ']];
 
 export function SiteShell({ children }: { children: React.ReactNode }) {
   return (
