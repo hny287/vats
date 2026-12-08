@@ -8,6 +8,7 @@ import { SITE_THEME } from '@/components/site/style';
 import { RunTimeline } from '@/components/site/visuals';
 import { SOCIAL } from '@/lib/server/better-auth';
 import { LoginForm } from './login-form';
+import { VERSION } from '@/lib/version';
 
 export const dynamic = 'force-dynamic';
 export const metadata = { title: 'Sign in · VATS' };
@@ -43,6 +44,7 @@ export default async function LoginPage({ searchParams }: { searchParams: Promis
         <div className="grid flex-1 place-items-center px-6 pb-16">
           <LoginForm mode={(await hasUsers()) ? 'login' : 'setup'} next={next ?? '/'} social={SOCIAL} notice={notice} />
         </div>
+        <p className="pb-6 text-center font-mono text-xs text-muted-foreground">VATS v{VERSION}</p>
       </main>
     </div>
   );
