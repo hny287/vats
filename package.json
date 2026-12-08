@@ -1,6 +1,6 @@
 {
   "name": "vats",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Open-source, self-hosted testing for voice AI agents: a tester agent calls yours, the audio is measured and a judge scores every case.",
   "homepage": "https://github.com/hny287/vats#readme",
   "repository": {
