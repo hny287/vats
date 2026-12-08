@@ -1,3 +1,9 @@
+// VATS sends nothing anywhere except to the services you connect. Libraries that report usage by default are switched
+// off here, in the module every server process loads first: Mastra (PostHog events), Better Auth, Next.js.
+process.env.MASTRA_TELEMETRY_DISABLED ??= '1';
+process.env.BETTER_AUTH_TELEMETRY ??= '0';
+process.env.NEXT_TELEMETRY_DISABLED ??= '1';
+
 import { Kysely, PostgresDialect } from 'kysely';
 import { Pool } from 'pg';
 import type { DB } from './db-types';

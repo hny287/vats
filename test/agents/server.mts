@@ -73,7 +73,8 @@ function agent(ws: WebSocket, role: 'target' | 'tester') {
   });
 }
 
-const wss = new WebSocketServer({ host: '127.0.0.1', port: PORT });
+// 127.0.0.1 by default; 0.0.0.0 in docker compose, so the worker container can reach it (TEST_AGENTS_BIND).
+const wss = new WebSocketServer({ host: process.env.TEST_AGENTS_BIND ?? '127.0.0.1', port: PORT });
 wss.on('connection', (ws, req) => {
   const role = req.url?.startsWith('/tester') ? 'tester' : 'target';
   console.log(`[${role}] connected`);

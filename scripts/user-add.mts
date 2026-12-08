@@ -3,12 +3,11 @@ import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
 import { MIN_PASSWORD, hashPassword } from '@/lib/password';
 
-const usage = 'Usage: pnpm user:add <email> "<name>" [admin|member]\nThe password is asked for at a hidden prompt (or read from stdin when piped).';
+const usage = 'Usage: pnpm user:add <email> "<name>" [role]\nRole: admin (default), member, viewer, or the id of a role made in Settings → Team.\nThe password is asked for at a hidden prompt (or read from stdin when piped).';
 const [email, name, role = 'admin'] = process.argv.slice(2);
 const fail = (m: string): never => { console.error(m); process.exit(1); };
 if (!email || !name) fail(usage);
 if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) fail('That email does not look valid.');
-if (role !== 'admin' && role !== 'member') fail('Role must be admin or member.');
 
 function hidden(prompt: string): Promise<string> {
   return new Promise((resolve) => {
@@ -34,6 +33,9 @@ async function piped(): Promise<string> {
   return s.split(/\r?\n/)[0];
 }
 
+if (!['admin', 'member', 'viewer'].includes(role) && !(await db.selectFrom('roles').select('id').where('id', '=', role).executeTakeFirst())) {
+  await db.destroy(); fail(`Unknown role "${role}". Use admin, member, viewer, or the id of a role made in Settings → Team.`);
+}
 const existing = await db.selectFrom('users').select('id').where(sql`lower(email)`, '=', email.toLowerCase()).executeTakeFirst();
 if (existing) { await db.destroy(); fail(`A user with ${email} already exists.`); }
 
@@ -44,6 +46,8 @@ if (stdin.isTTY) {
 } else password = await piped();
 if (password.length < MIN_PASSWORD) { await db.destroy(); fail(`Use at least ${MIN_PASSWORD} characters.`); }
 
-await db.insertInto('users').values({ email: email.toLowerCase(), name, role, password_hash: await hashPassword(password) }).execute();
+// Better Auth: the user, plus a credential account holding the Argon2id hash (the same hashing the sign-in checks).
+const u = await db.insertInto('users').values({ email: email.toLowerCase(), name, role, email_verified: true }).returning('id').executeTakeFirstOrThrow();
+await db.insertInto('account').values({ id: crypto.randomUUID(), accountId: u.id, providerId: 'credential', userId: u.id, password: await hashPassword(password), updatedAt: new Date().toISOString() }).execute();
 console.log(`Created ${role} ${name} <${email.toLowerCase()}>. Sign in at the app's /login page.`);
 await db.destroy();

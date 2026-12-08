@@ -1,0 +1,27 @@
+# Public entry point: HTTPS for VATS_DOMAIN (automatic certificates from Let's Encrypt; "localhost" uses a local one).
+{$VATS_DOMAIN:localhost} {
+	encode gzip
+
+	# Talk needs the browser microphone; keep the usual security headers too.
+	header {
+		Permissions-Policy "geolocation=(), camera=(), microphone=(self)"
+		X-Frame-Options "SAMEORIGIN"
+		X-Content-Type-Options "nosniff"
+		Strict-Transport-Security "max-age=31536000; includeSubDomains"
+		-Server
+	}
+
+	# LiveKit signalling for listening live and Talk (media goes direct over UDP 50000-50100 / TCP 7881).
+	handle /rtc* {
+		reverse_proxy livekit:7880
+	}
+
+	# The app. Long timeout for API calls that wait for a run to finish ("wait": true).
+	handle {
+		reverse_proxy web:3000 {
+			transport http {
+				read_timeout 30m
+			}
+		}
+	}
+}

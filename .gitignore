@@ -6,3 +6,7 @@ next-env.d.ts
 .gstack/
 .tools
 data/
+
+# docker/compose.yml settings (secrets)
+docker/.env
+/.next-site/

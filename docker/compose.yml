@@ -1,0 +1,136 @@
+# VATS, the whole stack: database, migrations, web app, worker, LiveKit and an HTTPS reverse proxy.
+#
+#   cp docker/.env.example docker/.env      # fill it in
+#   docker compose -f docker/compose.yml --env-file docker/.env up -d --build
+#
+# Local test agents (no platform account needed):  add  --profile test  and see docker/README.md.
+name: vats
+
+x-app-env: &app-env
+  DATABASE_URL: postgres://vats:${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/.env}@postgres:5432/vats
+  APP_SECRET: ${APP_SECRET:?set APP_SECRET in docker/.env}
+  PUBLIC_URL: ${PUBLIC_URL:-https://${VATS_DOMAIN:-localhost}}
+  LIVEKIT_URL: ws://livekit:7880
+  LIVEKIT_API_KEY: ${LIVEKIT_API_KEY:?set LIVEKIT_API_KEY in docker/.env}
+  LIVEKIT_API_SECRET: ${LIVEKIT_API_SECRET:?set LIVEKIT_API_SECRET in docker/.env}
+  LIVEKIT_NODE_IP: ${LIVEKIT_NODE_IP:-127.0.0.1}
+  # Optional sign-in providers and session secret (empty = off / APP_SECRET).
+  BETTER_AUTH_SECRET: ${BETTER_AUTH_SECRET:-}
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
+  MICROSOFT_CLIENT_ID: ${MICROSOFT_CLIENT_ID:-}
+  MICROSOFT_CLIENT_SECRET: ${MICROSOFT_CLIENT_SECRET:-}
+  MICROSOFT_TENANT_ID: ${MICROSOFT_TENANT_ID:-common}
+
+x-app: &app
+  image: vats:${VATS_TAG:-latest}
+  build:
+    context: ..
+    dockerfile: docker/Dockerfile
+  environment: *app-env
+  networks: [vats]
+  restart: unless-stopped
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: vats
+      POSTGRES_USER: vats
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in docker/.env}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U vats -d vats"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    networks: [vats]
+    restart: unless-stopped
+
+  # Applies database migrations, then exits. The web app and worker wait for it.
+  migrate:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "scripts/migrate.mts", "latest"]
+    depends_on:
+      postgres: { condition: service_healthy }
+    restart: "no"
+
+  web:
+    <<: *app
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      livekit: { condition: service_started }
+    volumes:
+      - recordings:/app/data
+    ports:
+      # Only on this machine: Caddy is the public entry. Point your own proxy here if you don't use Caddy.
+      - "127.0.0.1:${VATS_WEB_PORT:-3000}:3000"
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Runs the calls, scoring, schedules, notifications and retention.
+  worker:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "--conditions=react-server", "worker/main.mts"]
+    depends_on:
+      migrate: { condition: service_completed_successfully }
+      livekit: { condition: service_started }
+    volumes:
+      - recordings:/app/data
+    stop_grace_period: 30s
+
+  livekit:
+    image: livekit/livekit-server:v1.9
+    command: ["--config", "/etc/livekit.yaml"]
+    environment:
+      LIVEKIT_KEYS: "${LIVEKIT_API_KEY}: ${LIVEKIT_API_SECRET}"
+      # The IP browsers (and the worker) use for media: the server's public IP.
+      NODE_IP: ${LIVEKIT_NODE_IP:-127.0.0.1}
+    volumes:
+      - ./livekit/livekit.compose.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "7881:7881/tcp"
+      - "50000-50100:50000-50100/udp"
+    networks: [vats]
+    restart: unless-stopped
+
+  # HTTPS in front of the web app and LiveKit signalling (/rtc). Certificates are automatic for a real domain.
+  caddy:
+    image: caddy:2-alpine
+    environment:
+      VATS_DOMAIN: ${VATS_DOMAIN:-localhost}
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    ports:
+      - "${VATS_HTTP_PORT:-80}:80"
+      - "${VATS_HTTPS_PORT:-443}:443"
+      - "${VATS_HTTPS_PORT:-443}:443/udp"
+    depends_on:
+      web: { condition: service_healthy }
+    networks: [vats]
+    restart: unless-stopped
+
+  # Optional: two local voice agents to try VATS without a platform account (docker/README.md).
+  test-agents:
+    <<: *app
+    command: ["node_modules/.bin/tsx", "test/agents/server.mts"]
+    environment:
+      <<: *app-env
+      TEST_AGENTS_BIND: 0.0.0.0
+    profiles: [test]
+
+networks:
+  vats:
+
+volumes:
+  pgdata:
+  recordings:
+  caddy_data:
+  caddy_config:

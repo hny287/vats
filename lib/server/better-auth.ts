@@ -21,6 +21,7 @@ const base = (env.PUBLIC_URL ?? 'http://127.0.0.1:3200').replace(/\/$/, '');
 
 export const auth = betterAuth({
   appName: 'VATS',
+  telemetry: { enabled: false }, // never report usage (see lib/server/db.ts)
   baseURL: base,
   secret: env.BETTER_AUTH_SECRET ?? env.APP_SECRET,
   trustedOrigins: [base],
