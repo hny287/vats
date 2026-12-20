@@ -30,8 +30,18 @@ async function setStatus(runId: string, status: string, extra: Record<string, un
 const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Object.entries((sealed ?? {}) as Record<string, string>).map(([k, v]) => [k, unseal(v) ?? '']));
 
 /** What the tester is told: its cases, then (per run, frozen when queued) what it should know about the target. */
-function briefing(cases: CaseRow[], aboutTarget?: string) {
-  return [
+export function briefing(cases: CaseRow[], aboutTarget?: string, split = false) {
+  // One call per case: this call is only about its own case, so nothing about covering or ordering the others.
+  const rules = split ? [
+    'Stay in persona. This call is about one thing only: the case below.',
+    'Never go silent. Whenever the agent finishes speaking, answer out loud, and after every tool call say your next line straight away. Silence ends the call.',
+    'Let the agent finish its turn before you speak. If it just asked you something, answer it briefly, then steer back to your case.',
+    'Everything you write is spoken aloud on the call. Write only what the caller says: no notes, stage directions or instructions to yourself.',
+    'Keep the call open until the case is played out: many agents wrap up and hang up as soon as you agree, confirm or say goodbye.',
+    'If the agent starts to close the call before then, do not say goodbye: press your point again.',
+    'Call start_case(case_id) before you begin and end_case(case_id) when the case has an outcome.',
+    'Then say goodbye and end the session.', '',
+  ] : [
     'Stay in persona. Cover every case below in this one call.',
     'Never go silent. Whenever the agent finishes speaking, answer out loud, and after every tool call say your next line straight away. Silence ends the call and the remaining cases are lost.',
     'You are one caller for the whole call. If a case names a different caller, or details that clash with what you already said, keep your own name and identity and adapt it: present it as a related situation (asking on behalf of a friend or family member, a second question, or changed plans). Never introduce yourself as a new person.',
@@ -42,6 +52,9 @@ function briefing(cases: CaseRow[], aboutTarget?: string) {
     'If the agent starts to close the call before you are done, do not say goodbye: bring up your next case instead.',
     'Call start_case(case_id) before each case and end_case(case_id) after it, in the order you actually do them.',
     'After the last case, say goodbye and end the session.', '',
+  ];
+  return [
+    ...rules,
     ...cases.map((c) => [`[${c.key}] ${c.title}`, `  intent: ${c.intent}`, `  expected outcome: ${c.expected}`, ...(c.details ? [`  details: ${c.details}`] : [])].join('\n')),
     ...(aboutTarget ? ['', aboutTarget] : []),
   ].join('\n');
@@ -66,20 +79,6 @@ export function explainEnd(endReason: string, markers: { kind: string; key: stri
 /** Whether a target opens the call with a greeting (then the tester must listen first). See lib/target-brief.ts. */
 export const greetsFirst = (platform: string, config: Record<string, unknown>) => targetFacts(platform, config).greetsFirst;
 
-export async function executeRun(runId: string, judge: Judge | null) {
-  const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
-  if (run.stop_requested_at) { await setStatus(runId, 'stopped', { ended_at: now() }); return; } // stopped while waiting to connect
-  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string; split?: boolean; maxMinutes?: number };
-  const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
-  const criteria = (snap.criteria ?? []) as CriterionRow[];
-  const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
-  const maxMs = Number(defaults.maxMinutes ?? 20) * 60_000, graceMs = Number(defaults.graceSeconds ?? 10) * 1000, silenceMs = Number(defaults.silenceSeconds ?? 3) * 1000;
-  const vadDefault = await db.selectFrom('components').select('adapter').where('kind', '=', 'vad').where('is_default', '=', true).executeTakeFirst();
-  const vadId = vadDefault?.adapter === 'energy' ? 'energy' : 'silero';
-  const sheetRow = await db.selectFrom('scoring_sheets').select(['transcript', 'stt_model_id']).where('id', '=', run.sheet_id).executeTakeFirst();
-
-  const load = (id: string) => db.selectFrom('agents').leftJoin('platform_connections as c', 'c.id', 'agents.connection_id').select(['agents.id', 'agents.platform', 'agents.remote_id', 'agents.config', 'agents.connection_id', 'c.credentials']).where('agents.id', '=', id).executeTakeFirstOrThrow();
-  const [tester, target] = await Promise.all([load(run.tester_id), load(run.target_id)]);
 /**
  * Calls connect one after another and then run side by side. Joining a LiveKit room blocks this thread for a moment;
  * eight calls joining together starve each other: some time out, and in others the target greets before the tester is
@@ -95,13 +94,27 @@ export async function setupTurn(): Promise<() => void> {
   return release;
 }
 
-  const room = run.room ?? `run-${runId}`;
+export async function executeRun(runId: string, judge: Judge | null) {
   const connected = await setupTurn();
   try { await conductRun(runId, judge, connected); }
   finally { connected(); } // also when the call never got through
 }
 
 async function conductRun(runId: string, judge: Judge | null, connected: () => void) {
+  const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
+  if (run.stop_requested_at) { await setStatus(runId, 'stopped', { ended_at: now() }); return; } // stopped while waiting to connect
+  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string; split?: boolean; maxMinutes?: number };
+  const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
+  const criteria = (snap.criteria ?? []) as CriterionRow[];
+  const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
+  const maxMs = Number(snap.maxMinutes ?? defaults.maxMinutes ?? 20) * 60_000, graceMs = Number(defaults.graceSeconds ?? 10) * 1000, silenceMs = Number(defaults.silenceSeconds ?? 3) * 1000;
+  const vadDefault = await db.selectFrom('components').select('adapter').where('kind', '=', 'vad').where('is_default', '=', true).executeTakeFirst();
+  const vadId = vadDefault?.adapter === 'energy' ? 'energy' : 'silero';
+  const sheetRow = await db.selectFrom('scoring_sheets').select(['transcript', 'stt_model_id']).where('id', '=', run.sheet_id).executeTakeFirst();
+
+  const load = (id: string) => db.selectFrom('agents').leftJoin('platform_connections as c', 'c.id', 'agents.connection_id').select(['agents.id', 'agents.platform', 'agents.remote_id', 'agents.config', 'agents.connection_id', 'c.credentials']).where('agents.id', '=', id).executeTakeFirstOrThrow();
+  const [tester, target] = await Promise.all([load(run.tester_id), load(run.target_id)]);
+  const room = run.room ?? `run-${runId}`;
 
   await setStatus(runId, 'preparing');
   log(runId, `preparing: ${cases.length} cases, ${criteria.length} criteria, VAD ${vadId}`);
@@ -146,7 +159,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
       const adapter = platformAdapter(a.platform);
       const open = () => logged({ connectionId: a.connection_id, platform: a.platform, op: `openSession:${side}`, runId }, () => adapter.openSession(creds(a.credentials), {
         runId, role: side, agent: { remoteId: a.remote_id, config: a.config as Record<string, unknown> },
-        ...(side === 'tester' ? { briefing: briefing(cases, snap.targetBrief), markers: { url: markersUrl(), token: markerToken(runId) }, waitForGreeting: greetsFirst(target.platform, target.config as Record<string, unknown>) } : {}),
+        ...(side === 'tester' ? { briefing: briefing(cases, snap.targetBrief, snap.split === true), markers: { url: markersUrl(), token: markerToken(runId) }, waitForGreeting: greetsFirst(target.platform, target.config as Record<string, unknown>) } : {}),
       }));
       // Settings → Run defaults → "Retry a failed start": one more try after a short pause.
       const s = await open().catch(async (e) => {
@@ -169,6 +182,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
         .onConflict((oc) => oc.columns(['run_id', 'side']).doUpdateSet({ remote_session_id: s.remoteSessionId ?? null, started_at: now() })).execute();
       log(runId, `${side} session up (${a.platform}, ${s.transport}, ${s.joined})`);
     }
+    connected();
     await setStatus(runId, 'live');
 
     // Run until the tester finishes, either side drops, the time limit hits, or someone presses Stop.
@@ -182,7 +196,6 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
         if (r?.stop_requested_at || r?.status === 'stopped') resolve('stopped by user');
         if (lastCase) {
           const end = await db.selectFrom('run_events').select('at_ms').where('run_id', '=', runId).where('kind', '=', 'case_end').where('payload', '@>', json({ case: lastCase }) as never).executeTakeFirst();
-    connected();
           if (end && Date.now() - t0 > end.at_ms + graceMs) resolve('grace after last case');
         }
       }, 1000);
@@ -193,6 +206,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
   } catch (e) {
     endReason = `error: ${(e as Error).message}`;
   } finally {
+    connected();
     for (const s of Object.values(sessions)) await s?.close().catch(() => {});
     for (const b of bridges) await b.close().catch(() => {});
     await observer.close().catch(() => {});
@@ -206,7 +220,6 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
     clearInterval(flusher);
     await setStatus(runId, 'error', { error: endReason.slice(7), ended_at: now() });
     log(runId, endReason);
-    connected();
     return;
   }
 

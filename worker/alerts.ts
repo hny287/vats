@@ -1,3 +1,4 @@
+import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
 import { setting } from '@/lib/server/settings';
 
@@ -25,13 +26,14 @@ const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
  */
 export async function checkAlerts(runId: string): Promise<Raised[]> {
   const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirst();
-  if (!run) return [];
+  // One call per case: a single case's score says nothing against full-suite runs, in either direction.
+  if (!run || (run.snapshot as { split?: boolean }).split) return [];
   const rules = ((await db.selectFrom('alert_rules').selectAll().where('enabled', '=', true).execute()) as unknown as Rule[])
     .filter((r) => !r.target_id || r.target_id === run.target_id);
   if (!rules.length) return [];
   // Settings → Scoring: how far back the baseline reaches.
   const since = new Date(new Date(run.created_at).getTime() - (await setting('scoring')).baselineDays * 86_400_000).toISOString();
-  const prior = await db.selectFrom('runs').select(['id', 'metrics', 'status', 'score']).where('target_id', '=', run.target_id).where('id', '<>', runId).where('created_at', '>=', since as never).where('created_at', '<', run.created_at as never).orderBy('created_at', 'desc').execute();
+  const prior = await db.selectFrom('runs').select(['id', 'metrics', 'status', 'score']).where('target_id', '=', run.target_id).where('id', '<>', runId).where('created_at', '>=', since as never).where('created_at', '<', run.created_at as never).where(sql<boolean>`snapshot->>'split' is null`).orderBy('created_at', 'desc').execute();
   const scored = prior.filter((p) => p.score !== null);
   const runLevel = async (ids: string[]) => ids.length ? db.selectFrom('scores').select(['run_id', 'criterion_name', 'value']).where('run_id', 'in', ids).where('case_key', 'is', null).where('scored', '=', true).execute() : [];
   const [mine, before] = await Promise.all([runLevel([runId]), runLevel(scored.map((p) => p.id))]);

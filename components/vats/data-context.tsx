@@ -10,6 +10,8 @@ export type AppData = { agents: Agent[]; connections: Connection[]; suites: Suit
   coverage: Record<string, { markers: number; segments: number; inferred: number }>;
   /** Workspace time zone (Settings → General); every date on screen is shown in it. */
   timeZone: string;
+  /** What holds calls back (Settings → Run defaults, Room server), for the Run page. */
+  limits: { concurrency: number; maxRooms: number; maxMinutes: number };
 };
 const Ctx = createContext<AppData | null>(null);
 

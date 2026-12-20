@@ -35,7 +35,7 @@ export default function Runs() {
       ]} />
 
       <H2>The briefing</H2>
-      <P>The tester gets every case of the suite in one call. The briefing is plain text, which the connector passes to the platform as a variable, a prompt addition or a first message, depending on the platform:</P>
+      <P>By default the tester gets every case of the suite in one call. With <strong>Run test</strong> → <em>Call setup</em> → <strong>One call per case</strong>, every case gets its own call and room, several at once, and the briefing covers only that case. Those calls are grouped in a batch with their average score, and they are left out of regression alerts, which compare full-suite runs. The briefing is plain text, which the connector passes to the platform as a variable, a prompt addition or a first message, depending on the platform:</P>
       <Pre>{`Stay in persona. Cover every case below in this one call.
 Keep the call open until all cases are done: many agents wrap up and hang up
 as soon as you agree, confirm or say goodbye.

@@ -13,8 +13,8 @@ export type NotifySettings = {
 const base = () => (process.env.PUBLIC_URL ?? '').replace(/\/$/, '');
 
 /** One event to every channel subscribed to it: webhooks (signed), Slack, email. Failures are recorded, never thrown. */
-export async function notify(event: NotifyEvent, payload: { title: string; text: string; runId?: string; data?: Record<string, unknown> }) {
-  const link = payload.runId ? `${base()}/runs/${payload.runId}` : base();
+export async function notify(event: NotifyEvent, payload: { title: string; text: string; runId?: string; batchId?: string; data?: Record<string, unknown> }) {
+  const link = payload.batchId ? `${base()}/batches/${payload.batchId}` : payload.runId ? `${base()}/runs/${payload.runId}` : base();
   const body = JSON.stringify({ event, at: new Date().toISOString(), title: payload.title, text: payload.text, url: link, ...payload.data });
   const results: { channel: string; ok: boolean; error?: string }[] = [];
 

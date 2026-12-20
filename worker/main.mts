@@ -10,6 +10,7 @@ import { recordCost } from './cost';
 import { fireDueSchedules } from './scheduler';
 import { judgeFromConfig } from './judge';
 import { checkAlerts, queueReviews } from './alerts';
+import { averageScore } from '@/lib/call-plan';
 import { notify } from '@/lib/server/notify';
 import { writeSummary } from '@/lib/server/summary';
 import { setting } from '@/lib/server/settings';
@@ -18,12 +19,34 @@ import { runTalk } from './talk';
 
 /** Tell subscribers how a run ended, and about each regression it raised. */
 async function announce(runId: string, alerts: { title: string; detail: string; severity?: string }[]) {
-  const r = await db.selectFrom('runs').innerJoin('agents as t', 't.id', 'runs.target_id').select(['runs.status', 'runs.score', 'runs.error', 't.name as target']).where('runs.id', '=', runId).executeTakeFirst();
-  if (!r) return;
+  const r = await db.selectFrom('runs').innerJoin('agents as t', 't.id', 'runs.target_id').select(['runs.status', 'runs.score', 'runs.error', 'runs.snapshot', 't.name as target']).where('runs.id', '=', runId).executeTakeFirst();
+  if (!r || (r.snapshot as { split?: boolean }).split) return; // one call per case: the batch announces once, below
   const data = { runId, target: r.target, status: r.status, score: r.score };
   if (r.status === 'error') await notify('run.failed', { title: `Run failed: ${r.target}`, text: r.error ?? 'No error message.', runId, data });
   else await notify('run.finished', { title: `Run ${r.status === 'stopped' ? 'stopped' : 'finished'}: ${r.target} scored ${r.score ?? '—'}`, text: `Status ${r.status}. Score ${r.score ?? 'not scored'} out of 100.`, runId, data });
   for (const a of alerts) await notify('regression.opened', { title: `Regression: ${a.title} (${r.target})`, text: a.detail, runId, data: { ...data, severity: a.severity ?? null } });
+}
+
+/**
+ * Closes batches whose runs have all ended, however they ended (scored, failed, stopped while queued, worker restart).
+ * The status update picks each batch once, so a one-call-per-case batch is announced once.
+ */
+async function finishBatches() {
+  // The age check leaves queueBatch time to insert all of a new batch's runs.
+  const done = await sql<{ id: string; name: string }>`update batches b set status = 'done'
+    where b.status = 'running' and b.created_at < now() - interval '15 seconds'
+      and exists (select 1 from runs r where r.batch_id = b.id)
+      and not exists (select 1 from runs r where r.batch_id = b.id and r.status not in ('done', 'stopped', 'error'))
+    returning b.id, b.name`.execute(db);
+  for (const b of done.rows) {
+    const rs = await db.selectFrom('runs').innerJoin('agents as t', 't.id', 'runs.target_id').select(['runs.id', 'runs.status', 'runs.score', 'runs.snapshot', 't.name as target']).where('batch_id', '=', b.id).execute();
+    if (!rs.some((r) => (r.snapshot as { split?: boolean }).split)) continue;
+    const score = averageScore(rs), failed = rs.filter((r) => r.status === 'error').length;
+    await notify(failed === rs.length ? 'run.failed' : 'run.finished', {
+      title: `${b.name}: ${rs[0].target} scored ${score ?? '—'}`, text: `${rs.length} calls, one per case. Average score ${score ?? 'not scored'} out of 100.${failed ? ` ${failed} failed.` : ''}`,
+      batchId: b.id, data: { batchId: b.id, runIds: rs.map((r) => r.id), target: rs[0].target, status: failed === rs.length ? 'error' : 'done', score, calls: rs.length, failed },
+    }).catch((e) => console.error('notify failed', e));
+  }
 }
 
 const active = new Set<string>();
@@ -121,7 +144,7 @@ async function rescores() {
     await queueReviews(req.run_id).catch(() => 0);
     // If this is the target's latest run, recheck its alerts against the corrected scores (resolves ones that were wrong).
     const r = await db.selectFrom('runs').select(['target_id', 'created_at']).where('id', '=', req.run_id).executeTakeFirst();
-    const newer = r ? await db.selectFrom('runs').select('id').where('target_id', '=', r.target_id).where('created_at', '>', r.created_at as never).executeTakeFirst() : null;
+    const newer = r ? await db.selectFrom('runs').select('id').where('target_id', '=', r.target_id).where('created_at', '>', r.created_at as never).where(sql<boolean>`snapshot->>'split' is null`).executeTakeFirst() : null;
     if (r && !newer) await announce(req.run_id, await checkAlerts(req.run_id)).catch(() => {});
     await db.updateTable('run_rescores').set({ status: 'done', new_score: score, finished_at: new Date().toISOString() }).where('id', '=', req.id).execute();
     await writeSummary(req.run_id).catch((e) => console.error(`[run ${req.run_id.slice(0, 8)}] summary failed:`, (e as Error).message));
@@ -145,7 +168,7 @@ const beat = () => db.insertInto('settings').values({ key: 'worker_status', valu
   .onConflict((oc) => oc.column('key').doUpdateSet({ value: JSON.stringify({ at: new Date().toISOString(), startedAt, pid: process.pid, active: active.size, node: process.version }), updated_at: new Date().toISOString() }))
   .execute().catch((e) => console.error('heartbeat failed', e));
 void beat(); setInterval(beat, 10_000);
-setInterval(() => { void tick().catch((e) => console.error('tick failed', e)); void talks().catch((e) => console.error('talk tick failed', e)); void rescores().catch((e) => console.error('rescore tick failed', e)); }, 1500);
+setInterval(() => { void finishBatches().catch((e) => console.error('batch finish failed', e)); void tick().catch((e) => console.error('tick failed', e)); void talks().catch((e) => console.error('talk tick failed', e)); void rescores().catch((e) => console.error('rescore tick failed', e)); }, 1500);
 // Scheduled runs: checked every 30 s.
 setInterval(() => { void fireDueSchedules().catch((e) => console.error('schedules failed', e)); }, 30_000);
 

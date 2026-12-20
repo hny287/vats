@@ -25,9 +25,9 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   if (!r) notFound();
   const [t0, g0, s0] = await Promise.all([getAgent(r.tester), getAgent(r.target), getSuite(r.suite)]);
   const t = t0 ?? { name: 'Deleted tester' }, g = g0 ?? { name: 'Deleted target' }, s = s0 ?? { name: 'Deleted suite', cases: [] };
-  const crumb = <span><Link href="/runs" className="hover:underline">Runs</Link> / <span className="font-mono">{r.id.slice(0, 8)}</span></span>;
+  const crumb = <span>{r.onlyCase && r.batchId ? <Link href={`/batches/${r.batchId}`} className="hover:underline">Batch</Link> : <Link href="/runs" className="hover:underline">Runs</Link>} / <span className="font-mono">{r.id.slice(0, 8)}</span></span>;
   const title = `${t.name} → ${g.name}`;
-  const desc = `${s.name} · ${s.cases.length} cases · started ${r.started} · target ${r.version}`;
+  const desc = `${s.name} · ${r.onlyCase ? `case ${r.onlyCase.key}: ${r.onlyCase.title}` : `${s.cases.length} cases`} · started ${r.started} · target ${r.version}`;
   const finished = ['done', 'stopped', 'error'].includes(r.status);
   const d = finished ? await getRunDetail(r.id).catch(() => null) : null;
   const rescores = finished ? await listRescores(r.id) : [];
@@ -43,7 +43,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           <Card className="max-w-2xl">
             <CardHeader><CardTitle>Queued</CardTitle></CardHeader>
             <CardContent className="grid gap-3 text-sm">
-              <p>The run is saved with its inputs frozen: {s.cases.length} cases, the scoring sheet and target version {r.version}.</p>
+              <p>The run is saved with its inputs frozen: {r.onlyCase ? `case ${r.onlyCase.key}` : `${s.cases.length} cases`}, the scoring sheet and target version {r.version}.</p>
               <p className="text-muted-foreground">It starts when the run worker is connected. The worker opens the LiveKit room, starts both platform sessions and records each side. The page switches to the live view as soon as the worker picks it up.</p>
               <Progress value={5} />
               <AutoRefresh />

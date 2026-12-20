@@ -558,10 +558,10 @@ export async function revokeApiKey(id: string) {
 }
 
 /* Runs */
-export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string; brief?: 'off' | 'role' | 'full' }) {
+export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; brief?: 'off' | 'role' | 'full'; maxMinutes?: number }) {
   return guard('run', 'create', () => queueRun(input), ['/runs', '/'], 'Started a run');
 }
-export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: 'off' | 'role' | 'full' }) {
+export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: 'off' | 'role' | 'full'; perCase?: boolean; maxMinutes?: number }) {
   return guard('batch', 'create', () => queueBatch(input), ['/batches', '/runs'], `Started batch “${input.name}”`);
 }
 /* Scheduled runs */
@@ -725,4 +725,12 @@ export async function stopRun(id: string) {
     await db.updateTable('runs').set({ status: 'stopped', ended_at: now() }).where('id', '=', runId).where('status', '=', 'queued').execute();
     await db.updateTable('runs').set({ stop_requested_at: now() }).where('id', '=', runId).where('status', 'not in', ['done', 'error', 'stopped']).execute();
   }, ['/runs'], `Stopped run ${id.slice(0, 8)}`);
+}
+/** Stops every unfinished run of a batch, the same way stopRun does: waiting ones outright, the rest through the worker. */
+export async function stopBatch(id: string) {
+  return guard('run', 'stop', async () => {
+    const batchId = str(id, 'Batch');
+    await db.updateTable('runs').set({ status: 'stopped', ended_at: now() }).where('batch_id', '=', batchId).where('status', '=', 'queued').execute();
+    await db.updateTable('runs').set({ stop_requested_at: now() }).where('batch_id', '=', batchId).where('status', 'not in', ['done', 'error', 'stopped']).execute();
+  }, ['/runs', '/batches'], async () => `Stopped batch “${await nameOf('batches', id)}”`);
 }
