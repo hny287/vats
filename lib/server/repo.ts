@@ -232,7 +232,7 @@ export async function getRunDetail(id: string) {
 }
 
 export async function listJudgeCalls(limit = 200) {
-  const rows = await db.selectFrom('run_events').innerJoin('runs', 'runs.id', 'run_events.run_id').select(['run_events.id', 'run_events.run_id', 'run_events.payload', 'runs.created_at']).where('run_events.kind', '=', 'judge_call').orderBy('run_events.id', 'desc').limit(limit).execute();
+  const rows = await db.selectFrom('run_events').innerJoin('runs', 'runs.id', 'run_events.run_id').select(['run_events.id', 'run_events.run_id', 'run_events.payload', 'runs.created_at']).where('run_events.kind', 'in', ['judge_call', 'model_call']).orderBy('run_events.id', 'desc').limit(limit).execute();
   return rows.map((r) => {
     const p = obj(r.payload);
     return { id: String(r.id), run: r.run_id, ts: new Date(r.created_at).getTime(), criterion: String(p.criterion ?? ''), caseKey: (p.case as string | null) ?? null, model: String(p.model ?? ''), ms: Number(p.ms ?? 0), level: p.level as number | undefined, confidence: p.confidence as number | undefined, inputTokens: (p.inputTokens as number | null) ?? null, outputTokens: (p.outputTokens as number | null) ?? null, error: p.error as string | undefined, prompt: p.prompt as string | undefined, output: p.output as unknown };

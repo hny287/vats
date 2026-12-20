@@ -12,6 +12,18 @@ export function averageScore(runs: { status: string; score?: number | null }[]) 
   return xs.length ? Math.round(xs.reduce((a, b) => a + b, 0) / xs.length) : null;
 }
 
+/**
+ * When the tester is finished, on the room clock, or null while it is not. It may take the cases in any order, so this
+ * waits for all of them. A marker can get lost: if the last listed case has ended, none is open and nothing new starts
+ * for a minute, the rest are not coming.
+ */
+export function casesDoneAt(keys: string[], markers: { kind: string; key: string; at: number }[], graceMs: number) {
+  const own = markers.filter((m) => keys.includes(m.key)), at = (kind: string, key: string) => Math.max(-1, ...own.filter((m) => m.kind === kind && m.key === key).map((m) => m.at));
+  const ended = keys.filter((k) => at('case_end', k) >= 0);
+  if (!keys.length || !ended.includes(keys[keys.length - 1]) || keys.some((k) => at('case_start', k) > at('case_end', k))) return null;
+  return Math.max(...own.map((m) => m.at)) + (ended.length === keys.length ? graceMs : Math.max(graceMs, 60_000));
+}
+
 /** How many calls really go at once, and what holds the rest back. */
 export function startPlan(calls: number, atOnce: number, limits: { concurrency: number; maxRooms: number }) {
   const n = Math.min(calls, atOnce, limits.concurrency, limits.maxRooms);

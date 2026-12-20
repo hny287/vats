@@ -66,7 +66,7 @@ After the last case, say goodbye and end the session.
 
       <H2>When a call ends</H2>
       <UL items={[
-        'Grace after the last case: once the tester has ended the final case, the call is ended after the grace period (default 10 s).',
+        'Grace after the last case: once the tester has ended every case, in whatever order, the call is ended after the grace period (default 10 s). If the last listed case has ended and no other case starts for a minute, the call is ended too.',
         'Either side hangs up or its session closes. Many targets close the call as soon as the caller agrees or says goodbye; that is why the tester leaves agreeing for last.',
         'The maximum session length is reached (default 20 minutes).',
         'Someone presses Stop in the UI.',

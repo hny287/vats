@@ -24,19 +24,19 @@ export function Traces({ calls }: { calls: JudgeCall[] }) {
 
   return (
     <>
-      <PageHeader title="Traces" description="Every call the scorer made to its judge model: what it was asked, what it answered, tokens and timing." />
+      <PageHeader title="Traces" description="Every model call behind a run: the judge, the run summary and the case splitter. What each was asked, what it answered, tokens and timing." />
       <div className="grid gap-6 p-4 md:p-8">
         <div className="grid grid-cols-2 gap-4 xl:grid-cols-4">
-          {[['Judge calls', `${calls.length}`], ['Tokens', tokens.toLocaleString('en-US')], ['Average time', `${(avg / 1000).toFixed(1)} s`], ['Errors', `${calls.filter((c) => c.error).length}`]].map(([k, v]) => (
+          {[['Model calls', `${calls.length}`], ['Tokens', tokens.toLocaleString('en-US')], ['Average time', `${(avg / 1000).toFixed(1)} s`], ['Errors', `${calls.filter((c) => c.error).length}`]].map(([k, v]) => (
             <Card key={k} className="gap-1 py-4"><CardContent className="grid gap-1"><span className="text-xs text-muted-foreground">{k}</span><span className="font-heading text-2xl font-light tabular-nums">{v}</span></CardContent></Card>
           ))}
         </div>
-        <div className="relative w-full sm:w-72"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Filter by criterion, run or model" value={q} onChange={(e) => setQ(e.target.value)} /></div>
+        <div className="relative w-full sm:w-72"><Search className="absolute top-2.5 left-2.5 size-4 text-muted-foreground" /><Input className="pl-8" placeholder="Filter by call, run or model" value={q} onChange={(e) => setQ(e.target.value)} /></div>
         <Card className="py-0">
           <Table>
-            <TableHeader><TableRow><TableHead>Criterion</TableHead><TableHead>Case</TableHead><TableHead>Run</TableHead><TableHead>Model</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Level</TableHead><TableHead className="text-right">Confidence</TableHead><TableHead className="text-right">Tokens</TableHead><TableHead className="text-right">Time</TableHead></TableRow></TableHeader>
+            <TableHeader><TableRow><TableHead>Call</TableHead><TableHead>Case</TableHead><TableHead>Run</TableHead><TableHead>Model</TableHead><TableHead>Status</TableHead><TableHead className="text-right">Level</TableHead><TableHead className="text-right">Confidence</TableHead><TableHead className="text-right">Tokens</TableHead><TableHead className="text-right">Time</TableHead></TableRow></TableHeader>
             <TableBody>
-              {rows.length === 0 && <TableRow><TableCell colSpan={9} className="py-12 text-center text-muted-foreground">No judge calls yet. They appear once a run is scored with a judge model configured on Scorer models.</TableCell></TableRow>}
+              {rows.length === 0 && <TableRow><TableCell colSpan={9} className="py-12 text-center text-muted-foreground">No model calls yet. They appear once a run is scored with a judge model configured on Scorer models.</TableCell></TableRow>}
               {rows.map((c) => (
                 <TableRow key={c.id} className="cursor-pointer" onClick={() => router.replace(`/traces?t=${c.id}`)}>
                   <TableCell>{c.criterion}</TableCell>
@@ -61,7 +61,7 @@ export function Traces({ calls }: { calls: JudgeCall[] }) {
               <SheetHeader><SheetTitle>{open.criterion}{open.caseKey ? ` · ${open.caseKey}` : ''}</SheetTitle><SheetDescription>Run {open.run.slice(0, 8)} · {open.model} · {(open.ms / 1000).toFixed(1)} s · {open.inputTokens ?? '—'} in, {open.outputTokens ?? '—'} out</SheetDescription></SheetHeader>
               <div className="grid gap-6 px-4 pb-6">
                 {open.error && <p className="text-sm text-destructive">{open.error}</p>}
-                <div className="grid gap-2"><h3 className="text-sm font-semibold">What the judge was asked</h3><pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{open.prompt ?? 'Not stored for this call.'}</pre></div>
+                <div className="grid gap-2"><h3 className="text-sm font-semibold">What the model was asked</h3><pre className="max-h-96 overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{open.prompt ?? 'Not stored for this call.'}</pre></div>
                 <div className="grid gap-2"><h3 className="text-sm font-semibold">What it answered</h3><pre className="overflow-auto rounded-md bg-muted p-3 font-mono text-xs whitespace-pre-wrap">{open.output ? JSON.stringify(open.output, null, 2) : '—'}</pre></div>
               </div>
             </>

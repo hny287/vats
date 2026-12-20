@@ -9,6 +9,7 @@ import { WavWriter, readWav, stereo, writeWav } from '@/lib/engine/audio';
 import { vadFor, type Vad } from '@/lib/engine/vad';
 import { platformAdapter } from '@/lib/adapters/platform';
 import type { Session } from '@/lib/adapters/platform/types';
+import { casesDoneAt } from '@/lib/call-plan';
 import { bridge, createRoom, deleteRoom, observe } from './room';
 import { attachText, caseSegments, metrics, segments, turns as buildTurns, type Side } from './measure';
 import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
@@ -186,7 +187,6 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
     await setStatus(runId, 'live');
 
     // Run until the tester finishes, either side drops, the time limit hits, or someone presses Stop.
-    const lastCase = cases[cases.length - 1]?.key;
     endReason = await new Promise<string>((resolve) => {
       sessions.tester!.ended.then((r) => resolve(`tester: ${r.reason}`));
       sessions.target!.ended.then((r) => resolve(`target: ${r.reason}`));
@@ -194,10 +194,9 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
       const poll = setInterval(async () => {
         const r = await db.selectFrom('runs').select(['status', 'stop_requested_at']).where('id', '=', runId).executeTakeFirst();
         if (r?.stop_requested_at || r?.status === 'stopped') resolve('stopped by user');
-        if (lastCase) {
-          const end = await db.selectFrom('run_events').select('at_ms').where('run_id', '=', runId).where('kind', '=', 'case_end').where('payload', '@>', json({ case: lastCase }) as never).executeTakeFirst();
-          if (end && Date.now() - t0 > end.at_ms + graceMs) resolve('grace after last case');
-        }
+        const marks = await db.selectFrom('run_events').select(['kind', 'payload', 'at_ms']).where('run_id', '=', runId).where('kind', 'in', ['case_start', 'case_end']).execute();
+        const doneAt = casesDoneAt(cases.map((c) => c.key), marks.map((m) => ({ kind: m.kind, key: String((m.payload as { case?: string }).case), at: m.at_ms })), graceMs);
+        if (doneAt !== null && Date.now() - t0 > doneAt) resolve('grace after last case');
       }, 1000);
       void Promise.race([sessions.tester!.ended, sessions.target!.ended]).finally(() => { clearTimeout(limit); clearInterval(poll); });
     });
@@ -313,7 +312,7 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
   let guessed: Awaited<ReturnType<typeof splitCases>> = null;
   if (!markers.some((m) => m.kind === 'case_start') && ts.some((t) => t.text)) {
     const pick = await pickLlm(sheetJudge?.judge_model_id);
-    if (pick) { guessed = await splitCases(buildModel(pick), cases, ts); log(runId, guessed ? `cases split by AI (${guessed.length})` : 'AI case split unusable; splitting evenly'); }
+    if (pick) { guessed = await splitCases(buildModel(pick), cases, ts, { runId, model: `${pick.provider} · ${pick.model}` }); log(runId, guessed ? `cases split by AI (${guessed.length})` : 'AI case split unusable; splitting evenly'); }
   }
   const cs = caseSegments(cases.map((c) => c.key), markers, ts, endAt, guessed);
   const callMetrics = metrics(ts, segs, 0, endAt, silenceMs);
@@ -338,7 +337,8 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
     // Pass rate, from the sheet itself: case results of its Outcome-category criteria; a pass is the rubric's top level.
     const outcome = rows.filter((r) => r.caseKey && r.criterion.category === 'Outcome' && r.scored);
     await tx.updateTable('runs').set({
-      status: o.status, score: ts.length ? overall : null, ended_at: o.rescore && run.ended_at ? new Date(run.ended_at).toISOString() : now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
+      // A call that failed before any case was reached tested nothing: call-level criteria (no talk-overs!) would still score it.
+      status: o.status, score: ts.length && !(o.status === 'error' && !reached.length) ? overall : null, ended_at: o.rescore && run.ended_at ? new Date(run.ended_at).toISOString() : now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
       metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, endNote, passRate: outcome.length ? Math.round((outcome.filter((r) => r.level !== null && r.level === r.maxLevel).length / outcome.length) * 100) : null, endReason, perCase, coverage: { reached: reached.length, total: cases.length, missed: missed.map((c) => c.key) }, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
     }).where('id', '=', runId).execute();
   });
@@ -357,7 +357,7 @@ export async function rescoreRun(rescoreId: string, judgeFor: (runId: string, no
   if (!endAt) throw new Error('This run has no recording or length to score from.');
   log(run.id, `rescoring: ${req.reason.slice(0, 80)}`);
   // The previous judgments are replaced: their traces and undecided review items go with them.
-  await db.deleteFrom('run_events').where('run_id', '=', run.id).where('kind', '=', 'judge_call').execute();
+  await db.deleteFrom('run_events').where('run_id', '=', run.id).where('kind', 'in', ['judge_call', 'model_call']).execute();
   await db.deleteFrom('reviews').where('run_id', '=', run.id).where('decision', 'is', null).execute();
   await scoreStored(run.id, await judgeFor(run.id, req.reason), { endAt, endReason: m.endReason ?? 'rescored', status: run.status, liveLines: [], tracks: m.tracks ?? {}, vadId: m.vad ?? 'silero', rescore: true });
   return (await db.selectFrom('runs').select('score').where('id', '=', run.id).executeTakeFirstOrThrow()).score;
