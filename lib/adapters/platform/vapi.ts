@@ -54,7 +54,8 @@ function testerBody(s: TesterSpec) {
     firstMessageMode: s.firstLine ? 'assistant-speaks-first' : 'assistant-waits-for-user',
     ...(s.firstLine ? { firstMessage: s.firstLine } : {}),
     model: { provider: m?.provider ?? 'openai', model: m?.model ?? 'gpt-4.1', messages: [{ role: 'system', content: system }], tools: MARKER_TOOLS(s.markersUrl) },
-    ...(v?.vapi ? { voice: v.vapi } : {}),
+    // Vapi rejects unknown voice keys (400 "voice.property name should not exist"): send only what it takes.
+    ...(v?.vapi ? { voice: (({ provider, voiceId, model }: { provider: string; voiceId: string; model?: string }) => ({ provider, voiceId, ...(model ? { model } : {}) }))(v.vapi) } : {}),
   };
 }
 
