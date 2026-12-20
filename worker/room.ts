@@ -3,6 +3,11 @@ import { AudioFrame, AudioSource, AudioStream, LocalAudioTrack, Room, RoomEvent,
 import { FRAME, RATE } from '@/lib/engine/audio';
 import type { Session } from '@/lib/adapters/platform/types';
 
+// patches/@livekit__rtc-node turns off the native library's log capture: captured, two calls connecting together push
+// ~50,000 debug events a second through this thread and die ("handle not found"). It logs to stderr instead: errors
+// only, without WebRTC's harmless codec warnings on every connect.
+process.env.RUST_LOG ??= 'error,libwebrtc=off';
+
 const env = () => {
   const url = process.env.LIVEKIT_URL, key = process.env.LIVEKIT_API_KEY, secret = process.env.LIVEKIT_API_SECRET;
   if (!url || !key || !secret) throw new Error('LIVEKIT_URL, LIVEKIT_API_KEY and LIVEKIT_API_SECRET must be set.');

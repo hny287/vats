@@ -68,7 +68,8 @@ export const greetsFirst = (platform: string, config: Record<string, unknown>) =
 
 export async function executeRun(runId: string, judge: Judge | null) {
   const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
-  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string };
+  if (run.stop_requested_at) { await setStatus(runId, 'stopped', { ended_at: now() }); return; } // stopped while waiting to connect
+  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string; split?: boolean; maxMinutes?: number };
   const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
   const criteria = (snap.criteria ?? []) as CriterionRow[];
   const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
@@ -79,7 +80,28 @@ export async function executeRun(runId: string, judge: Judge | null) {
 
   const load = (id: string) => db.selectFrom('agents').leftJoin('platform_connections as c', 'c.id', 'agents.connection_id').select(['agents.id', 'agents.platform', 'agents.remote_id', 'agents.config', 'agents.connection_id', 'c.credentials']).where('agents.id', '=', id).executeTakeFirstOrThrow();
   const [tester, target] = await Promise.all([load(run.tester_id), load(run.target_id)]);
+/**
+ * Calls connect one after another and then run side by side. Joining a LiveKit room blocks this thread for a moment;
+ * eight calls joining together starve each other: some time out, and in others the target greets before the tester is
+ * in the room, so both wait for the other to speak.
+ * ponytail: one queue for the whole worker; a platform that is slow to start a session holds up the calls behind it.
+ */
+let lastSetup: Promise<void> = Promise.resolve();
+export async function setupTurn(): Promise<() => void> {
+  const before = lastSetup;
+  let release!: () => void;
+  lastSetup = new Promise<void>((r) => { release = r; });
+  await before;
+  return release;
+}
+
   const room = run.room ?? `run-${runId}`;
+  const connected = await setupTurn();
+  try { await conductRun(runId, judge, connected); }
+  finally { connected(); } // also when the call never got through
+}
+
+async function conductRun(runId: string, judge: Judge | null, connected: () => void) {
 
   await setStatus(runId, 'preparing');
   log(runId, `preparing: ${cases.length} cases, ${criteria.length} criteria, VAD ${vadId}`);
@@ -160,6 +182,7 @@ export async function executeRun(runId: string, judge: Judge | null) {
         if (r?.stop_requested_at || r?.status === 'stopped') resolve('stopped by user');
         if (lastCase) {
           const end = await db.selectFrom('run_events').select('at_ms').where('run_id', '=', runId).where('kind', '=', 'case_end').where('payload', '@>', json({ case: lastCase }) as never).executeTakeFirst();
+    connected();
           if (end && Date.now() - t0 > end.at_ms + graceMs) resolve('grace after last case');
         }
       }, 1000);
@@ -183,6 +206,7 @@ export async function executeRun(runId: string, judge: Judge | null) {
     clearInterval(flusher);
     await setStatus(runId, 'error', { error: endReason.slice(7), ended_at: now() });
     log(runId, endReason);
+    connected();
     return;
   }
 
