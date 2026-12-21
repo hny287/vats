@@ -61,7 +61,7 @@ body:
     attributes:
       label: VATS version
       description: Shown in the app sidebar, the site footer and `/api/health`.
-      placeholder: 0.1.0
+      placeholder: 0.2.0
     validations:
       required: true
   - type: dropdown

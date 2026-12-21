@@ -1,0 +1,61 @@
+# Publishes a GitHub release when the version in package.json reaches main without one yet.
+# The notes are that version's section of CHANGELOG.md ("## v1.2.3 · date"); without a section, GitHub generates them.
+# The README must mention the new version (its "What's new" section), or the release is refused.
+name: Release
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the version
+        id: version
+        run: |
+          v="$(node -p "require('./package.json').version")"
+          echo "tag=v$v" >> "$GITHUB_OUTPUT"
+          if gh release view "v$v" >/dev/null 2>&1; then
+            echo "v$v is already released; nothing to do."
+            echo "new=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check the README and write the notes
+        if: steps.version.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if ! grep -qF "$TAG" README.md; then
+            echo "::error file=README.md::README.md doesn't mention $TAG. Add it to the What's new section, then merge again."
+            exit 1
+          fi
+          awk -v tag="$TAG" '
+            index($0, "## " tag) == 1 && (length($0) == length(tag) + 3 || substr($0, length(tag) + 4, 1) == " ") { on = 1; next }
+            /^## v[0-9]/ { on = 0 }
+            on
+          ' CHANGELOG.md > notes.md
+          if [ -s notes.md ] && grep -q '[^[:space:]]' notes.md; then echo "Notes from CHANGELOG.md:"; cat notes.md
+          else echo "::warning file=CHANGELOG.md::No section for $TAG in CHANGELOG.md; GitHub will generate the notes."; rm -f notes.md; fi
+
+      - name: Publish the release
+        if: steps.version.outputs.new == 'true'
+        env:
+          TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          if [ -f notes.md ]; then notes=(--notes-file notes.md); else notes=(--generate-notes); fi
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "VATS $TAG" --latest "${notes[@]}"

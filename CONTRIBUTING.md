@@ -102,6 +102,16 @@ Add a migration in `db/migrations/` with both `up` and `down`, run `pnpm db:migr
 - **In the description:** what changed, why, how you tested it, and screenshots for UI changes.
 - **Update the docs** under `app/(site)/docs` and the README when behaviour, configuration or connector status changes.
 
+## Releases
+
+Maintainers release by merging a version bump into `main`:
+
+1. Bump `version` in `package.json`.
+2. Add a `## v1.2.3 · date` section at the top of `CHANGELOG.md`: what's new, fixed and improved, and how to upgrade. It becomes the release notes.
+3. Update the README's What's new section to the new version.
+
+`.github/workflows/release.yml` then tags the merge commit and publishes the GitHub release. It refuses if the README doesn't mention the version (the run fails with a clear message), uses GitHub's generated notes if the changelog has no section for it, and does nothing if the version is already released.
+
 By contributing, you agree that your contributions are licensed under the [GNU General Public License v3.0](LICENSE), the same license as VATS.
 
 ## Reporting security issues
