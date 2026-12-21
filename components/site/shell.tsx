@@ -6,6 +6,7 @@ import { AsciiBg } from './ascii-bg';
 import { SITE_THEME } from './style';
 import { CopyButton } from './copy-button';
 import { VERSION } from '@/lib/version';
+import { bugReportUrl } from '@/lib/report-bug';
 
 
 const nav = [['/product', 'Product'], ['/#tour', 'Demo'], ['/use-cases', 'Use cases'], ['/integrations', 'Integrations'], ['/docs', 'Docs'], ['/security', 'Security'], ['/faq', 'FAQ']];
@@ -40,7 +41,7 @@ export function SiteShell({ children }: { children: React.ReactNode }) {
             <Button asChild><Link href="/get-started">Get started <ArrowRight data-icon="inline-end" /></Link></Button>
           </div>
           <div className="mt-12 flex flex-wrap justify-between gap-4 border-t border-white/15 pt-6 text-sm text-white/70">
-            <span>VATS · Voice Agent Test Simulator · <Link href="/get-started" className="font-mono hover:text-white">v{VERSION}</Link> · <a href="https://github.com/hny287/vats" target="_blank" rel="noopener noreferrer" className="hover:text-white">GitHub</a> · GPL-3.0</span>
+            <span>VATS · Voice Agent Test Simulator · <Link href="/get-started" className="font-mono hover:text-white">v{VERSION}</Link> · <a href="https://github.com/hny287/vats" target="_blank" rel="noopener noreferrer" className="hover:text-white">GitHub</a> · <a href={bugReportUrl()} target="_blank" rel="noopener noreferrer" className="hover:text-white">Report a bug</a> · GPL-3.0</span>
             <nav aria-label="Footer" className="flex flex-wrap gap-6">
               {nav.map(([href, label]) => <Link key={href} href={href} className="hover:text-white">{label}</Link>)}
             </nav>

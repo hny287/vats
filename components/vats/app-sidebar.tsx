@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { Activity, AudioLines, Blocks, Bot, ChevronsUpDown, ClipboardList, Cpu, Gauge, Layers, Lightbulb, ListChecks, LogOut, Moon, Play, Plug, Radio, ScrollText, Settings, Siren, Sun, Waypoints } from 'lucide-react';
+import { Activity, AudioLines, Blocks, Bot, Bug, ChevronsUpDown, ClipboardList, Cpu, Gauge, Layers, Lightbulb, ListChecks, LogOut, Moon, Play, Plug, Radio, ScrollText, Settings, Siren, Sun, Waypoints } from 'lucide-react';
 import { logout } from '@/lib/server/auth-actions';
 import { VERSION } from '@/lib/version';
+import { bugReportUrl } from '@/lib/report-bug';
 import { allows, type Permissions, type Resource } from '@/lib/permissions';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -120,6 +121,8 @@ export function AppSidebar({ user }: { user: { name: string; email: string; perm
                   {resolvedTheme === 'dark' ? <Sun /> : <Moon />} {resolvedTheme === 'dark' ? 'Light' : 'Dark'} theme
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild><Link href="/settings"><Settings /> Settings</Link></DropdownMenuItem>
+                {/* GitHub's bug form, filled in with the version (and the run, on a run page). Needs a GitHub account to submit. */}
+                <DropdownMenuItem asChild><a href={bugReportUrl({ runId: path.match(/^\/runs\/([0-9a-f-]{36})/)?.[1] })} target="_blank" rel="noopener noreferrer"><Bug /> Report a bug</a></DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <form action={logout}>
                   <DropdownMenuItem asChild><button type="submit" className="w-full"><LogOut /> Sign out</button></DropdownMenuItem>
