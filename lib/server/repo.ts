@@ -154,7 +154,7 @@ export async function listRuns(opts: { limit?: number } = {}): Promise<HistRun[]
       critByName: Object.fromEntries(scores.filter((s) => s.run_id === r.id && s.value !== null).map((s) => [s.criterion_name, s.value as number])),
       talkRatio: typeof m.talkRatio === 'number' ? m.talkRatio : undefined, sides: (m.sides as Record<string, Record<string, number | null>> | undefined) ?? undefined,
       coverage: (m.coverage as { reached: number; total: number } | undefined) ?? undefined, endReason: typeof m.endReason === 'string' ? m.endReason : undefined,
-      caseNow: m.caseNow as number | undefined, batchId: r.batch_id ?? undefined, onlyCase: (() => { const s = r.snapshot as { split?: boolean; cases?: { key: string; title: string }[] }; return s.split && s.cases?.[0] ? { key: s.cases[0].key, title: s.cases[0].title } : undefined; })(), perCase: (m.perCase as Record<string, number | null> | undefined) ?? undefined,
+      caseNow: m.caseNow as number | undefined, batchId: r.batch_id ?? undefined, waiting: r.status === 'queued' && typeof m.waiting === 'string' ? m.waiting : undefined, onlyCase: (() => { const s = r.snapshot as { split?: boolean; cases?: { key: string; title: string }[] }; return s.split && s.cases?.[0] ? { key: s.cases[0].key, title: s.cases[0].title } : undefined; })(), perCase: (m.perCase as Record<string, number | null> | undefined) ?? undefined,
     };
   });
 }

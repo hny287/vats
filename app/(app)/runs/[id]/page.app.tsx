@@ -43,6 +43,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
           <Card className="max-w-2xl">
             <CardHeader><CardTitle>Queued</CardTitle></CardHeader>
             <CardContent className="grid gap-3 text-sm">
+              {r.waiting && <p className="font-medium">{r.waiting}</p>}
               <p>The run is saved with its inputs frozen: {r.onlyCase ? `case ${r.onlyCase.key}` : `${s.cases.length} cases`}, the scoring sheet and target version {r.version}.</p>
               <p className="text-muted-foreground">It starts when the run worker is connected. The worker opens the LiveKit room, starts both platform sessions and records each side. The page switches to the live view as soon as the worker picks it up.</p>
               <Progress value={5} />

@@ -25,7 +25,7 @@ export default function Runs() {
         ['Repeat', 'Run each case (or the whole call) up to 5 times, to see how stable a score is.'],
       ]} />
       <P>Before you start, the page says how many calls there will be, how many can run at a time and which limit holds the rest back: the workspace’s runs at the same time or the room server’s rooms at the same time. Calls start one after another, a second or two apart, then run side by side.</P>
-      <P>Each call opens a session on the tester’s platform and one on the target’s, so with both agents on the same platform a call uses two of its concurrent calls. Keep Calls at once within your plan’s limit: a call the platform refuses fails with the platform’s message.</P>
+      <P>Each call opens a session on the tester’s platform and one on the target’s, so with both agents on the same platform a call uses two of its concurrent calls. If the platform says it is at its limit, the call goes back in the queue and tries again every 20 seconds, for up to 10 minutes, and the batch page says it is waiting. Keeping Calls at once within your plan’s limit avoids the wait.</P>
       <P>Calls made one per case are scored like any run, but they stay out of regression alerts and their baselines, which compare full-suite runs. The batch sends one notification when all its calls have ended.</P>
 
       <P>Two limits apply before a run starts:</P>

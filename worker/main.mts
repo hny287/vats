@@ -61,6 +61,7 @@ async function claim(): Promise<string | null> {
     // A batch's own "run at once" limit holds alongside the global one: skip its queued runs while that many are in progress.
     const r = await sql<{ id: string }>`select r.id from runs r left join batches b on b.id = r.batch_id
       where r.status = 'queued'
+        and coalesce((r.metrics->>'retryAt')::timestamptz, '-infinity') <= now() -- waiting out a platform's call limit
         and (r.batch_id is null or (select count(*) from runs x where x.batch_id = r.batch_id and x.status in ('preparing','connecting','live','collecting','scoring')) < coalesce(b.concurrency, 1000))
       order by r.created_at for update of r skip locked limit 1`.execute(tx);
     const id = r.rows[0]?.id;
@@ -110,6 +111,8 @@ async function tick() {
       try {
         const judge = await judgeFromConfig(id);
         await executeRun(id, judge);
+        // Back in the queue (the platform was at its call limit): nothing ended, so nothing to check, announce or price yet.
+        if ((await db.selectFrom('runs').select('status').where('id', '=', id).executeTakeFirst())?.status === 'queued') return;
         const [alerts, reviews] = [await checkAlerts(id), await queueReviews(id)];
         if (alerts.length || reviews) console.log(`[run ${id.slice(0, 8)}] ${alerts.length} alert(s), ${reviews} judgment(s) sent for review`);
         await announce(id, alerts).catch((e) => console.error('notify failed', e));

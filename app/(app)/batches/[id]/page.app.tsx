@@ -49,7 +49,7 @@ export default async function BatchPage({ params }: { params: Promise<{ id: stri
               <TableBody>
                 {calls.map((r) => (
                   <TableRow key={r.id}>
-                    {b.perCase && <TableCell className="font-medium whitespace-normal"><span className="mr-2 font-mono text-xs text-primary">{r.onlyCase?.key}</span>{r.onlyCase?.title}{r.error && <span className="block text-xs font-normal text-destructive">{r.error}</span>}</TableCell>}
+                    {b.perCase && <TableCell className="font-medium whitespace-normal"><span className="mr-2 font-mono text-xs text-primary">{r.onlyCase?.key}</span>{r.onlyCase?.title}{r.error && <span className="block text-xs font-normal text-destructive">{r.error}</span>}{r.waiting && <span className="block text-xs font-normal text-muted-foreground">{r.waiting}</span>}</TableCell>}
                     <TableCell className="font-mono"><Link href={`/runs/${r.id}`} className="text-primary hover:underline">{r.id.slice(0, 8)}</Link></TableCell>
                     <TableCell><StatusBadge status={r.status} /></TableCell>
                     <TableCell className="text-right tabular-nums">{ended(r) ? r.duration : '—'}</TableCell>

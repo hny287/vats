@@ -305,7 +305,7 @@ Application route files (and the middleware) are named `page.app.tsx`, `route.ap
 - ElevenLabs Agents, Telnyx, Retell and LiveKit Agents haven't been run against real accounts yet. Bolna is untested as a tester.
 - Bolna has no case markers; its runs rely on the AI splitter.
 - A target that hangs up after one scenario ends the run early. The remaining cases count as not reached (by design: one run is one call). Run such targets with one call per case.
-- With the tester and the target on the same platform, each call uses two of that platform's concurrent calls. A call the platform refuses fails; keep Calls at once within your plan's limit.
+- With the tester and the target on the same platform, each call uses two of that platform's concurrent calls. A call the platform refuses for being at its limit waits and tries again every 20 s, for up to 10 minutes; keeping Calls at once within your plan's limit avoids the wait.
 - Talk shows no transcript for Bolna yet: Bolna sends none during the call.
 - Storage, notifications and the room server are fixed implementations, not swappable adapters yet.
 

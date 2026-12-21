@@ -206,7 +206,8 @@ function RunTest() {
                 {calls > 1 ? <>{plural(calls, 'call')}: up to {plan.now} at a time{plan.waiting > 0 ? `, the other ${plan.waiting} wait for a free slot` : ''}. </> : 'One call. '}
                 {plan.heldBy === 'workspace' && <>The workspace allows {limits.concurrency} at once (<Link href="/settings/run-defaults" className="text-primary underline">Run defaults</Link>). </>}
                 {plan.heldBy === 'rooms' && <>The room server allows {limits.maxRooms} rooms at once (<Link href="/settings/room-server" className="text-primary underline">Room server</Link>). </>}
-                {calls > 1 && 'Other runs in progress share these slots, and your voice platform may have its own limit on simultaneous calls.'}
+                {calls > 1 && t.platform === g.platform && <>Tester and target are both on {platform(g.platform).label}, so each call uses two of its calls: up to {2 * plan.now} at once. </>}
+                {calls > 1 && 'Other runs in progress share these slots. If your voice platform is at its limit of calls at once, a call waits and tries again.'}
               </p>
             </CardContent>
           </Card>

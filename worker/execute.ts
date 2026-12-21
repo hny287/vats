@@ -9,7 +9,7 @@ import { WavWriter, readWav, stereo, writeWav } from '@/lib/engine/audio';
 import { vadFor, type Vad } from '@/lib/engine/vad';
 import { platformAdapter } from '@/lib/adapters/platform';
 import type { Session } from '@/lib/adapters/platform/types';
-import { casesDoneAt } from '@/lib/call-plan';
+import { CAPACITY_RETRY, casesDoneAt, isCapacityError } from '@/lib/call-plan';
 import { bridge, createRoom, deleteRoom, observe } from './room';
 import { attachText, caseSegments, metrics, segments, turns as buildTurns, type Side } from './measure';
 import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
@@ -164,7 +164,8 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
       }));
       // Settings → Run defaults → "Retry a failed start": one more try after a short pause.
       const s = await open().catch(async (e) => {
-        if (defaults.retrySessionStart === false) throw e;
+        // At its limit, the platform won't have room 3 s later either: the run goes back in the queue instead (below).
+        if (defaults.retrySessionStart === false || isCapacityError((e as Error).message)) throw e;
         log(runId, `${side} session failed to start (${(e as Error).message}); retrying once in 3 s`);
         await new Promise((r) => setTimeout(r, 3000));
         return open();
@@ -217,6 +218,18 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
   // Either side never connected: there was no conversation to score.
   if (endReason.startsWith('error') && !(sessions.tester && sessions.target)) {
     clearInterval(flusher);
+    // The platform is at its limit of calls at once: wait for a free one instead of failing. The half-started attempt
+    // leaves nothing behind; the waiting reason shows on the run and batch pages.
+    const tries = Number((run.metrics as { capacityRetries?: number } | null)?.capacityRetries ?? 0);
+    if (isCapacityError(endReason) && tries < CAPACITY_RETRY.times) {
+      const side = sessions.target ? tester : target, retryAt = new Date(Date.now() + CAPACITY_RETRY.everyMs);
+      await db.deleteFrom('run_events').where('run_id', '=', runId).execute();
+      await db.deleteFrom('run_sessions').where('run_id', '=', runId).execute();
+      await setStatus(runId, 'queued', { started_at: null, metrics: json({ capacityRetries: tries + 1, retryAt: retryAt.toISOString(), waiting: `${side.platform} is at its limit of calls at once. Trying again every ${CAPACITY_RETRY.everyMs / 1000} s (attempt ${tries + 1} of ${CAPACITY_RETRY.times}).` }) });
+      log(runId, `${side.platform} is at its call limit; back in the queue until ${retryAt.toISOString().slice(11, 19)} (${tries + 1}/${CAPACITY_RETRY.times})`);
+      return;
+    }
+    if (isCapacityError(endReason)) endReason += ` (still at its limit after ${(CAPACITY_RETRY.times * CAPACITY_RETRY.everyMs) / 60_000} minutes of retries)`;
     await setStatus(runId, 'error', { error: endReason.slice(7), ended_at: now() });
     log(runId, endReason);
     return;

@@ -6,6 +6,11 @@ export const clampInt = (v: unknown, lo: number, hi: number, fallback: number) =
   return Math.min(hi, Math.max(lo, Number.isFinite(n) && n !== 0 ? n : fallback));
 };
 
+/** A platform refusing a session because the account is at its limit of calls at once (e.g. Vapi's "Over Concurrency Limit"). */
+export const isCapacityError = (message: string) => /concurrency limit|too many (concurrent|calls|sessions|requests)|rate.?limit|\b429\b/i.test(message);
+/** A call the platform refused for capacity waits this long, this many times (10 minutes), before it fails. */
+export const CAPACITY_RETRY = { everyMs: 20_000, times: 30 };
+
 /** Average of the calls that produced a score. A failed call is shown, not averaged. */
 export function averageScore(runs: { status: string; score?: number | null }[]) {
   const xs = runs.filter((r) => r.status !== 'error' && typeof r.score === 'number').map((r) => r.score!);

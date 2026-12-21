@@ -1,6 +1,6 @@
 // One call per case: limits, averages and the briefing. Run: pnpm tsx --conditions=react-server --env-file=.env test/call-plan.check.mts
 import assert from 'node:assert/strict';
-import { averageScore, casesDoneAt, clampInt, startPlan } from '../lib/call-plan';
+import { averageScore, casesDoneAt, clampInt, isCapacityError, startPlan } from '../lib/call-plan';
 import { briefing, setupTurn } from '../worker/execute';
 
 assert.deepEqual(startPlan(12, 12, { concurrency: 8, maxRooms: 10 }), { now: 8, waiting: 4, heldBy: 'workspace' });
@@ -22,6 +22,12 @@ const one = briefing([c], 'ABOUT', true), all = briefing([c], 'ABOUT');
 assert.ok(!/every case|remaining cases|next case|all cases|last case/i.test(one), 'split: nothing about other cases');
 for (const t of [one, all]) assert.ok(t.includes('[c4] Refund') && t.includes('order 4471') && t.includes('start_case(case_id)') && t.endsWith('ABOUT'));
 assert.ok(all.includes('Cover every case below in this one call.'));
+// A platform at its limit of calls at once: the run waits and retries instead of failing.
+assert.ok(isCapacityError('error: Vapi: 400 {"message":"Over Concurrency Limit.","error":"Bad Request","statusCode":400}'));
+assert.ok(isCapacityError('Retell: 429 Too Many Requests'));
+assert.ok(!isCapacityError('error: connect ECONNREFUSED 127.0.0.1:8790'));
+assert.ok(!isCapacityError('Vapi: 400 {"message":["voice.property name should not exist"]}'));
+
 // The call ends only when the tester is through its cases, whatever order it takes them in.
 const s = (key: string, at: number) => ({ kind: 'case_start', key, at }), e = (key: string, at: number) => ({ kind: 'case_end', key, at }), K = ['c1', 'c2', 'c3'];
 assert.equal(casesDoneAt(K, [s('c3', 1), e('c3', 2)], 10), 60_002, 'last listed case first: the others get time to start');
