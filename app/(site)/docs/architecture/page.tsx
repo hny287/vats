@@ -44,7 +44,7 @@ target platform ⇄ session ⇄ bridge "target" ┘`}</Pre>
       ]} />
 
       <H2>Concurrency</H2>
-      <P>The worker polls every 1.5 seconds and claims queued runs with <C>SELECT … FOR UPDATE SKIP LOCKED</C> up to the concurrency limit, and only while the LiveKit room limit (Settings → Room server) has a free room. A batch’s own limit applies too. Each run gets its own room and its own sessions, so runs share nothing. Rescore requests run alongside, one at a time per run.</P>
+      <P>The worker polls every 1.5 seconds and claims queued runs with <C>SELECT … FOR UPDATE SKIP LOCKED</C> up to the concurrency limit, and only while the LiveKit room limit (Settings → Room server) has a free room. A batch’s own limit applies too. Each run gets its own room and its own sessions, so runs share nothing. Calls connect one after another (joining a room briefly holds the worker’s thread), then run side by side. Rescore requests run alongside, one at a time per run.</P>
       <Note>Running more than one worker process against the same database is safe for claiming, because of row locks. It hasn’t been tested in practice. Failed sign-in counts are kept in the database, so they hold across web app processes and restarts.</Note>
 
       <H2>What is swappable</H2>

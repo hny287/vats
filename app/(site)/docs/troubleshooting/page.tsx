@@ -29,7 +29,7 @@ export default function Troubleshooting() {
       <DocTitle title="Troubleshooting" />
       <Table head={['Symptom', 'Usual cause', 'Fix']} rows={issues.map(([a, b, c]) => [a, b, c])} />
       <H2>Where to look</H2>
-      <P>The run report’s Judge calls tab shows every judge call, and its Meta tab the tester brief and rescores. The Traces page lists judge calls across runs. The Platforms page shows each connection’s recent API calls, latency and errors. Worker logs (<C>pm2 logs vats-worker</C>) show claims, endings, alerts and notification failures.</P>
+      <P>The run report’s Judge calls tab shows every judge call, and its Meta tab the tester brief and rescores. The Traces page lists every model call across runs: judge, run summary and case splitter, with their errors. The Platforms page shows each connection’s recent API calls, latency and errors. Worker logs (<C>pm2 logs vats-worker</C>) show claims, endings, alerts and notification failures.</P>
     </>
   );
 }

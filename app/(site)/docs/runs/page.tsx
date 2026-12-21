@@ -11,10 +11,23 @@ export default function Runs() {
 
       <H2>Starting runs</H2>
       <UL items={[
-        <><strong>Run test</strong>: pick a tester, a target, a suite and a sheet. Or start it from the <Link href="/docs/api" className="text-primary hover:underline">REST API</Link>.</>,
-        <><strong>Batches</strong>: one tester, suite and sheet against up to 20 targets, each pair repeated up to 5 times, with the batch’s own limit on how many run at once.</>,
+        <><strong>Run test</strong>: pick a tester, a target, a suite and a sheet, then set up the calls (below). Or start it from the <Link href="/docs/api" className="text-primary hover:underline">REST API</Link>.</>,
+        <><strong>Batches</strong>: one tester, suite and sheet against up to 20 targets, each pair repeated up to 5 times, with the batch’s own limit on how many run at once (up to 32).</>,
         <><strong>Schedules</strong>: a batch that starts hourly, daily or weekly, at a time in the workspace time zone (Settings → General).</>,
       ]} />
+      <H2 id="call-setup">Call setup: one call or one per case</H2>
+      <P>On <strong>Run test</strong>, the Call setup card decides how the suite becomes calls before anything starts:</P>
+      <Table head={['Option', 'What it does']} rows={[
+        ['One call for all cases (default)', 'The tester works through the whole suite in one conversation. One run, one report.'],
+        ['One call per case', 'Every case gets its own call and room, briefed with that case only. The calls are grouped in a batch: one row per case with its status, score and call, the average of the scored calls on top, and Stop all calls while it runs.'],
+        ['Calls at once', 'How many of the run’s calls go at the same time (up to 32). Shown with one call per case, or when a call is repeated.'],
+        ['Max minutes per call', 'The longest one call may last (1 to 120). Defaults to 5 with one call per case, and to Longest session (Settings → Run defaults) with one call.'],
+        ['Repeat', 'Run each case (or the whole call) up to 5 times, to see how stable a score is.'],
+      ]} />
+      <P>Before you start, the page says how many calls there will be, how many can run at a time and which limit holds the rest back: the workspace’s runs at the same time or the room server’s rooms at the same time. Calls start one after another, a second or two apart, then run side by side.</P>
+      <P>Each call opens a session on the tester’s platform and one on the target’s, so with both agents on the same platform a call uses two of its concurrent calls. If the platform says it is at its limit, the call goes back in the queue and tries again every 20 seconds, for up to 10 minutes, and the batch page says it is waiting. Keeping Calls at once within your plan’s limit avoids the wait.</P>
+      <P>Calls made one per case are scored like any run, but they stay out of regression alerts and their baselines, which compare full-suite runs. The batch sends one notification when all its calls have ended.</P>
+
       <P>Two limits apply before a run starts:</P>
       <UL items={[
         <><strong>Monthly spending cap</strong> (Settings → Cost): once this month’s runs have cost that much, new runs, batches and scheduled runs are refused until next month or until the cap is raised. 0 means no cap.</>,
@@ -35,7 +48,7 @@ export default function Runs() {
       ]} />
 
       <H2>The briefing</H2>
-      <P>The tester gets every case of the suite in one call. The briefing is plain text, which the connector passes to the platform as a variable, a prompt addition or a first message, depending on the platform:</P>
+      <P>By default the tester gets every case of the suite in one call. With <strong>Run test</strong> → <em>Call setup</em> → <strong>One call per case</strong>, every case gets its own call and room, several at once, and the briefing covers only that case. Those calls are grouped in a batch with their average score, and they are left out of regression alerts, which compare full-suite runs. The briefing is plain text, which the connector passes to the platform as a variable, a prompt addition or a first message, depending on the platform:</P>
       <Pre>{`Stay in persona. Cover every case below in this one call.
 Keep the call open until all cases are done: many agents wrap up and hang up
 as soon as you agree, confirm or say goodbye.
@@ -66,7 +79,7 @@ After the last case, say goodbye and end the session.
 
       <H2>When a call ends</H2>
       <UL items={[
-        'Grace after the last case: once the tester has ended the final case, the call is ended after the grace period (default 10 s).',
+        'Grace after the last case: once the tester has ended every case, in whatever order, the call is ended after the grace period (default 10 s). If the last listed case has ended and no other case starts for a minute, the call is ended too.',
         'Either side hangs up or its session closes. Many targets close the call as soon as the caller agrees or says goodbye; that is why the tester leaves agreeing for last.',
         'The maximum session length is reached (default 20 minutes).',
         'Someone presses Stop in the UI.',
@@ -81,7 +94,7 @@ After the last case, say goodbye and end the session.
       ]} />
 
       <H2>Incomplete runs</H2>
-      <P>One run is one call. If the call ends before every case was reached (the target hung up early, or the time limit hit), each missing case scores 0 on every criterion with the reason “Not reached”, and the run shows <strong>Incomplete · N of M cases</strong>. A case counts as reached when it has a segment.</P>
+      <P>One run is one call. If the call ends before every case was reached (the target hung up early, or the time limit hit), each missing case scores 0 on every criterion with the reason “Not reached”, and the run shows <strong>Incomplete · N of M cases</strong>. A case counts as reached when it has a segment. If your agent ends calls after one request, run the suite with <Link href="#call-setup" className="text-primary hover:underline">one call per case</Link>.</P>
 
       <H2>The transcript</H2>
       <UL items={[

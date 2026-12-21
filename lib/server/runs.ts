@@ -1,6 +1,7 @@
 import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
 import { setting, workspaceTz } from '@/lib/server/settings';
+import { clampInt, MAX_AT_ONCE, MAX_MINUTES, MAX_REPEAT } from '@/lib/call-plan';
 import { briefMode, targetBrief, type BriefMode } from '@/lib/target-brief';
 
 const json = (v: unknown) => JSON.stringify(v);
@@ -31,7 +32,9 @@ async function checkCap() {
   }
 }
 
-export async function queueRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string; brief?: BriefMode }): Promise<string> {
+export async function queueRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string; brief?: BriefMode;
+  /** Longest call in minutes; unset = Settings → Run defaults. */ maxMinutes?: number;
+  /** Test only this case (one call per case). */ caseKey?: string }): Promise<string> {
   if (!input.batchId) await checkCap(); // a batch checks once, before any of its runs
   const [t, g, s, h] = await Promise.all([
     db.selectFrom('agents').select(['id', 'role', 'reachable']).where('id', '=', String(input.tester ?? '')).executeTakeFirst(),
@@ -43,22 +46,27 @@ export async function queueRun(input: { tester: string; target: string; suite: s
   if (g?.role !== 'target') throw new Error('Pick a target agent.');
   if (!g.reachable) throw new Error('The target has not been fetched from its platform yet.');
   if (!s || !h) throw new Error('Pick a suite and a scoring sheet.');
-  const [cases, crit] = await Promise.all([db.selectFrom('cases').selectAll().where('suite_id', '=', s.id).orderBy('position').execute(), db.selectFrom('criteria').selectAll().where('sheet_id', '=', h.id).orderBy('position').execute()]);
-  const r = await db.insertInto('runs').values({ tester_id: t.id, target_id: g.id, suite_id: s.id, sheet_id: h.id, batch_id: input.batchId ?? null, target_version: g.version, status: 'queued', snapshot: json({ cases, criteria: crit, at: now() , brief: briefMode(input.brief), targetBrief: targetBrief(briefMode(input.brief), { name: g.name, platform: g.platform, config: (g.config ?? {}) as Record<string, unknown> })}) }).returning('id').executeTakeFirstOrThrow();
+  const [allCases, crit] = await Promise.all([db.selectFrom('cases').selectAll().where('suite_id', '=', s.id).orderBy('position').execute(), db.selectFrom('criteria').selectAll().where('sheet_id', '=', h.id).orderBy('position').execute()]);
+  const split = input.caseKey !== undefined, cases = split ? allCases.filter((c) => c.key === input.caseKey) : allCases;
+  if (split && !cases.length) throw new Error(`Case ${input.caseKey} is no longer in the suite.`);
+  const maxMinutes = input.maxMinutes === undefined ? undefined : clampInt(input.maxMinutes, 1, MAX_MINUTES, 20);
+  const r = await db.insertInto('runs').values({ tester_id: t.id, target_id: g.id, suite_id: s.id, sheet_id: h.id, batch_id: input.batchId ?? null, target_version: g.version, status: 'queued', snapshot: json({ cases, criteria: crit, at: now(), ...(split ? { split: true } : {}), ...(maxMinutes ? { maxMinutes } : {}), brief: briefMode(input.brief), targetBrief: targetBrief(briefMode(input.brief), { name: g.name, platform: g.platform, config: (g.config ?? {}) as Record<string, unknown> })}) }).returning('id').executeTakeFirstOrThrow();
   await db.updateTable('runs').set({ room: sql`'run-' || id` }).where('id', '=', r.id).execute();
   return r.id;
 }
 
-/** A batch: one tester, suite and sheet against several targets, each pair `repeat` times, `concurrency` at once. */
-export async function queueBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: BriefMode }) {
+/** A batch: one tester, suite and sheet against several targets, each pair `repeat` times, `concurrency` at once. `perCase`: a call for every case. */
+export async function queueBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: BriefMode; perCase?: boolean; maxMinutes?: number }) {
   const targets = (Array.isArray(input.targets) ? input.targets : []).map(String).filter(Boolean).slice(0, 20);
   if (!targets.length) throw new Error('Pick at least one target.');
   await checkCap();
   const name = String(input.name ?? '').trim().slice(0, 200);
   if (!name) throw new Error('Give the batch a name.');
-  const repeat = Math.min(5, Math.max(1, Math.round(Number(input.repeat) || 1))), concurrency = Math.min(8, Math.max(1, Math.round(Number(input.concurrency) || 1)));
+  const repeat = clampInt(input.repeat, 1, MAX_REPEAT, 1), concurrency = clampInt(input.concurrency, 1, MAX_AT_ONCE, 1);
+  const keys: (string | undefined)[] = input.perCase === true ? (await db.selectFrom('cases').select('key').where('suite_id', '=', String(input.suite)).orderBy('position').execute()).map((c) => c.key) : [undefined];
+  if (!keys.length) throw new Error('This suite has no cases yet.');
   const b = await db.insertInto('batches').values({ name, tester_id: String(input.tester), suite_id: String(input.suite), sheet_id: String(input.sheet), repeat, concurrency }).returning('id').executeTakeFirstOrThrow();
   const ids: string[] = [];
-  for (const target of targets) for (let i = 0; i < repeat; i++) ids.push(await queueRun({ tester: input.tester, target, suite: input.suite, sheet: input.sheet, batchId: b.id, brief: input.brief }));
+  for (const target of targets) for (let i = 0; i < repeat; i++) for (const caseKey of keys) ids.push(await queueRun({ tester: input.tester, target, suite: input.suite, sheet: input.sheet, batchId: b.id, brief: input.brief, maxMinutes: input.maxMinutes, caseKey }));
   return { id: b.id, runs: ids.length };
 }

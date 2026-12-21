@@ -54,7 +54,8 @@ function testerBody(s: TesterSpec) {
     firstMessageMode: s.firstLine ? 'assistant-speaks-first' : 'assistant-waits-for-user',
     ...(s.firstLine ? { firstMessage: s.firstLine } : {}),
     model: { provider: m?.provider ?? 'openai', model: m?.model ?? 'gpt-4.1', messages: [{ role: 'system', content: system }], tools: MARKER_TOOLS(s.markersUrl) },
-    ...(v?.vapi ? { voice: v.vapi } : {}),
+    // Vapi rejects unknown voice keys (400 "voice.property name should not exist"): send only what it takes.
+    ...(v?.vapi ? { voice: (({ provider, voiceId, model }: { provider: string; voiceId: string; model?: string }) => ({ provider, voiceId, ...(model ? { model } : {}) }))(v.vapi) } : {}),
   };
 }
 
@@ -123,7 +124,7 @@ export const vapi: PlatformAdapter = {
     // timeout (~37 s, billed) although the control URL was there. If the control route fails, the session also says
     // end-call over its own socket (see the session's bye below).
     const hangUp = async () => {
-      if (!call.monitor?.controlUrl) { console.warn(`[vapi ${call.id}] no controlUrl: cannot hang up explicitly`); return; }
+      if (!call.monitor?.controlUrl) return; // no control URL: the session's end-call over its own socket ends the call (Vapi confirms it within seconds)
       try {
         const r = await fetch(call.monitor.controlUrl, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'end-call' }), signal: AbortSignal.timeout(5000) });
         if (!r.ok) console.warn(`[vapi ${call.id}] end-call via controlUrl: ${r.status} ${(await r.text()).slice(0, 200)}`);

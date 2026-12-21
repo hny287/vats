@@ -145,7 +145,8 @@ export function platformSplit(all: HistRun[] = ALL_RUNS, agents: import('@/lib/m
 }
 
 export function stability(target: string, all: HistRun[] = ALL_RUNS) {
-  const rs = done(all).filter((r) => r.target === target);
+  // One-case calls differ because their cases do, not because the target is unstable.
+  const rs = done(all).filter((r) => r.target === target && !r.onlyCase);
   const vals = rs.map((r) => r.score ?? 0);
   const recent = rs.slice(0, 6).map((r) => r.score ?? 0);
   const names = [...new Set(rs.flatMap((r) => Object.keys(r.critByName ?? {})))];

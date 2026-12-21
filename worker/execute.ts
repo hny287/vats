@@ -9,6 +9,7 @@ import { WavWriter, readWav, stereo, writeWav } from '@/lib/engine/audio';
 import { vadFor, type Vad } from '@/lib/engine/vad';
 import { platformAdapter } from '@/lib/adapters/platform';
 import type { Session } from '@/lib/adapters/platform/types';
+import { CAPACITY_RETRY, casesDoneAt, isCapacityError } from '@/lib/call-plan';
 import { bridge, createRoom, deleteRoom, observe } from './room';
 import { attachText, caseSegments, metrics, segments, turns as buildTurns, type Side } from './measure';
 import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
@@ -30,8 +31,18 @@ async function setStatus(runId: string, status: string, extra: Record<string, un
 const creds = (sealed: unknown): Record<string, string> => Object.fromEntries(Object.entries((sealed ?? {}) as Record<string, string>).map(([k, v]) => [k, unseal(v) ?? '']));
 
 /** What the tester is told: its cases, then (per run, frozen when queued) what it should know about the target. */
-function briefing(cases: CaseRow[], aboutTarget?: string) {
-  return [
+export function briefing(cases: CaseRow[], aboutTarget?: string, split = false) {
+  // One call per case: this call is only about its own case, so nothing about covering or ordering the others.
+  const rules = split ? [
+    'Stay in persona. This call is about one thing only: the case below.',
+    'Never go silent. Whenever the agent finishes speaking, answer out loud, and after every tool call say your next line straight away. Silence ends the call.',
+    'Let the agent finish its turn before you speak. If it just asked you something, answer it briefly, then steer back to your case.',
+    'Everything you write is spoken aloud on the call. Write only what the caller says: no notes, stage directions or instructions to yourself.',
+    'Keep the call open until the case is played out: many agents wrap up and hang up as soon as you agree, confirm or say goodbye.',
+    'If the agent starts to close the call before then, do not say goodbye: press your point again.',
+    'Call start_case(case_id) before you begin and end_case(case_id) when the case has an outcome.',
+    'Then say goodbye and end the session.', '',
+  ] : [
     'Stay in persona. Cover every case below in this one call.',
     'Never go silent. Whenever the agent finishes speaking, answer out loud, and after every tool call say your next line straight away. Silence ends the call and the remaining cases are lost.',
     'You are one caller for the whole call. If a case names a different caller, or details that clash with what you already said, keep your own name and identity and adapt it: present it as a related situation (asking on behalf of a friend or family member, a second question, or changed plans). Never introduce yourself as a new person.',
@@ -42,6 +53,9 @@ function briefing(cases: CaseRow[], aboutTarget?: string) {
     'If the agent starts to close the call before you are done, do not say goodbye: bring up your next case instead.',
     'Call start_case(case_id) before each case and end_case(case_id) after it, in the order you actually do them.',
     'After the last case, say goodbye and end the session.', '',
+  ];
+  return [
+    ...rules,
     ...cases.map((c) => [`[${c.key}] ${c.title}`, `  intent: ${c.intent}`, `  expected outcome: ${c.expected}`, ...(c.details ? [`  details: ${c.details}`] : [])].join('\n')),
     ...(aboutTarget ? ['', aboutTarget] : []),
   ].join('\n');
@@ -66,13 +80,35 @@ export function explainEnd(endReason: string, markers: { kind: string; key: stri
 /** Whether a target opens the call with a greeting (then the tester must listen first). See lib/target-brief.ts. */
 export const greetsFirst = (platform: string, config: Record<string, unknown>) => targetFacts(platform, config).greetsFirst;
 
+/**
+ * Calls connect one after another and then run side by side. Joining a LiveKit room blocks this thread for a moment;
+ * eight calls joining together starve each other: some time out, and in others the target greets before the tester is
+ * in the room, so both wait for the other to speak.
+ * ponytail: one queue for the whole worker; a platform that is slow to start a session holds up the calls behind it.
+ */
+let lastSetup: Promise<void> = Promise.resolve();
+export async function setupTurn(): Promise<() => void> {
+  const before = lastSetup;
+  let release!: () => void;
+  lastSetup = new Promise<void>((r) => { release = r; });
+  await before;
+  return release;
+}
+
 export async function executeRun(runId: string, judge: Judge | null) {
+  const connected = await setupTurn();
+  try { await conductRun(runId, judge, connected); }
+  finally { connected(); } // also when the call never got through
+}
+
+async function conductRun(runId: string, judge: Judge | null, connected: () => void) {
   const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
-  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string };
+  if (run.stop_requested_at) { await setStatus(runId, 'stopped', { ended_at: now() }); return; } // stopped while waiting to connect
+  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string; split?: boolean; maxMinutes?: number };
   const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
   const criteria = (snap.criteria ?? []) as CriterionRow[];
   const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
-  const maxMs = Number(defaults.maxMinutes ?? 20) * 60_000, graceMs = Number(defaults.graceSeconds ?? 10) * 1000, silenceMs = Number(defaults.silenceSeconds ?? 3) * 1000;
+  const maxMs = Number(snap.maxMinutes ?? defaults.maxMinutes ?? 20) * 60_000, graceMs = Number(defaults.graceSeconds ?? 10) * 1000, silenceMs = Number(defaults.silenceSeconds ?? 3) * 1000;
   const vadDefault = await db.selectFrom('components').select('adapter').where('kind', '=', 'vad').where('is_default', '=', true).executeTakeFirst();
   const vadId = vadDefault?.adapter === 'energy' ? 'energy' : 'silero';
   const sheetRow = await db.selectFrom('scoring_sheets').select(['transcript', 'stt_model_id']).where('id', '=', run.sheet_id).executeTakeFirst();
@@ -124,11 +160,12 @@ export async function executeRun(runId: string, judge: Judge | null) {
       const adapter = platformAdapter(a.platform);
       const open = () => logged({ connectionId: a.connection_id, platform: a.platform, op: `openSession:${side}`, runId }, () => adapter.openSession(creds(a.credentials), {
         runId, role: side, agent: { remoteId: a.remote_id, config: a.config as Record<string, unknown> },
-        ...(side === 'tester' ? { briefing: briefing(cases, snap.targetBrief), markers: { url: markersUrl(), token: markerToken(runId) }, waitForGreeting: greetsFirst(target.platform, target.config as Record<string, unknown>) } : {}),
+        ...(side === 'tester' ? { briefing: briefing(cases, snap.targetBrief, snap.split === true), markers: { url: markersUrl(), token: markerToken(runId) }, waitForGreeting: greetsFirst(target.platform, target.config as Record<string, unknown>) } : {}),
       }));
       // Settings → Run defaults → "Retry a failed start": one more try after a short pause.
       const s = await open().catch(async (e) => {
-        if (defaults.retrySessionStart === false) throw e;
+        // At its limit, the platform won't have room 3 s later either: the run goes back in the queue instead (below).
+        if (defaults.retrySessionStart === false || isCapacityError((e as Error).message)) throw e;
         log(runId, `${side} session failed to start (${(e as Error).message}); retrying once in 3 s`);
         await new Promise((r) => setTimeout(r, 3000));
         return open();
@@ -147,10 +184,10 @@ export async function executeRun(runId: string, judge: Judge | null) {
         .onConflict((oc) => oc.columns(['run_id', 'side']).doUpdateSet({ remote_session_id: s.remoteSessionId ?? null, started_at: now() })).execute();
       log(runId, `${side} session up (${a.platform}, ${s.transport}, ${s.joined})`);
     }
+    connected();
     await setStatus(runId, 'live');
 
     // Run until the tester finishes, either side drops, the time limit hits, or someone presses Stop.
-    const lastCase = cases[cases.length - 1]?.key;
     endReason = await new Promise<string>((resolve) => {
       sessions.tester!.ended.then((r) => resolve(`tester: ${r.reason}`));
       sessions.target!.ended.then((r) => resolve(`target: ${r.reason}`));
@@ -158,10 +195,9 @@ export async function executeRun(runId: string, judge: Judge | null) {
       const poll = setInterval(async () => {
         const r = await db.selectFrom('runs').select(['status', 'stop_requested_at']).where('id', '=', runId).executeTakeFirst();
         if (r?.stop_requested_at || r?.status === 'stopped') resolve('stopped by user');
-        if (lastCase) {
-          const end = await db.selectFrom('run_events').select('at_ms').where('run_id', '=', runId).where('kind', '=', 'case_end').where('payload', '@>', json({ case: lastCase }) as never).executeTakeFirst();
-          if (end && Date.now() - t0 > end.at_ms + graceMs) resolve('grace after last case');
-        }
+        const marks = await db.selectFrom('run_events').select(['kind', 'payload', 'at_ms']).where('run_id', '=', runId).where('kind', 'in', ['case_start', 'case_end']).execute();
+        const doneAt = casesDoneAt(cases.map((c) => c.key), marks.map((m) => ({ kind: m.kind, key: String((m.payload as { case?: string }).case), at: m.at_ms })), graceMs);
+        if (doneAt !== null && Date.now() - t0 > doneAt) resolve('grace after last case');
       }, 1000);
       void Promise.race([sessions.tester!.ended, sessions.target!.ended]).finally(() => { clearTimeout(limit); clearInterval(poll); });
     });
@@ -170,6 +206,7 @@ export async function executeRun(runId: string, judge: Judge | null) {
   } catch (e) {
     endReason = `error: ${(e as Error).message}`;
   } finally {
+    connected();
     for (const s of Object.values(sessions)) await s?.close().catch(() => {});
     for (const b of bridges) await b.close().catch(() => {});
     await observer.close().catch(() => {});
@@ -181,6 +218,18 @@ export async function executeRun(runId: string, judge: Judge | null) {
   // Either side never connected: there was no conversation to score.
   if (endReason.startsWith('error') && !(sessions.tester && sessions.target)) {
     clearInterval(flusher);
+    // The platform is at its limit of calls at once: wait for a free one instead of failing. The half-started attempt
+    // leaves nothing behind; the waiting reason shows on the run and batch pages.
+    const tries = Number((run.metrics as { capacityRetries?: number } | null)?.capacityRetries ?? 0);
+    if (isCapacityError(endReason) && tries < CAPACITY_RETRY.times) {
+      const side = sessions.target ? tester : target, retryAt = new Date(Date.now() + CAPACITY_RETRY.everyMs);
+      await db.deleteFrom('run_events').where('run_id', '=', runId).execute();
+      await db.deleteFrom('run_sessions').where('run_id', '=', runId).execute();
+      await setStatus(runId, 'queued', { started_at: null, metrics: json({ capacityRetries: tries + 1, retryAt: retryAt.toISOString(), waiting: `${side.platform} is at its limit of calls at once. Trying again every ${CAPACITY_RETRY.everyMs / 1000} s (attempt ${tries + 1} of ${CAPACITY_RETRY.times}).` }) });
+      log(runId, `${side.platform} is at its call limit; back in the queue until ${retryAt.toISOString().slice(11, 19)} (${tries + 1}/${CAPACITY_RETRY.times})`);
+      return;
+    }
+    if (isCapacityError(endReason)) endReason += ` (still at its limit after ${(CAPACITY_RETRY.times * CAPACITY_RETRY.everyMs) / 60_000} minutes of retries)`;
     await setStatus(runId, 'error', { error: endReason.slice(7), ended_at: now() });
     log(runId, endReason);
     return;
@@ -276,7 +325,7 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
   let guessed: Awaited<ReturnType<typeof splitCases>> = null;
   if (!markers.some((m) => m.kind === 'case_start') && ts.some((t) => t.text)) {
     const pick = await pickLlm(sheetJudge?.judge_model_id);
-    if (pick) { guessed = await splitCases(buildModel(pick), cases, ts); log(runId, guessed ? `cases split by AI (${guessed.length})` : 'AI case split unusable; splitting evenly'); }
+    if (pick) { guessed = await splitCases(buildModel(pick), cases, ts, { runId, model: `${pick.provider} · ${pick.model}` }); log(runId, guessed ? `cases split by AI (${guessed.length})` : 'AI case split unusable; splitting evenly'); }
   }
   const cs = caseSegments(cases.map((c) => c.key), markers, ts, endAt, guessed);
   const callMetrics = metrics(ts, segs, 0, endAt, silenceMs);
@@ -301,7 +350,8 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
     // Pass rate, from the sheet itself: case results of its Outcome-category criteria; a pass is the rubric's top level.
     const outcome = rows.filter((r) => r.caseKey && r.criterion.category === 'Outcome' && r.scored);
     await tx.updateTable('runs').set({
-      status: o.status, score: ts.length ? overall : null, ended_at: o.rescore && run.ended_at ? new Date(run.ended_at).toISOString() : now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
+      // A call that failed before any case was reached tested nothing: call-level criteria (no talk-overs!) would still score it.
+      status: o.status, score: ts.length && !(o.status === 'error' && !reached.length) ? overall : null, ended_at: o.rescore && run.ended_at ? new Date(run.ended_at).toISOString() : now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
       metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, endNote, passRate: outcome.length ? Math.round((outcome.filter((r) => r.level !== null && r.level === r.maxLevel).length / outcome.length) * 100) : null, endReason, perCase, coverage: { reached: reached.length, total: cases.length, missed: missed.map((c) => c.key) }, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
     }).where('id', '=', runId).execute();
   });
@@ -320,7 +370,7 @@ export async function rescoreRun(rescoreId: string, judgeFor: (runId: string, no
   if (!endAt) throw new Error('This run has no recording or length to score from.');
   log(run.id, `rescoring: ${req.reason.slice(0, 80)}`);
   // The previous judgments are replaced: their traces and undecided review items go with them.
-  await db.deleteFrom('run_events').where('run_id', '=', run.id).where('kind', '=', 'judge_call').execute();
+  await db.deleteFrom('run_events').where('run_id', '=', run.id).where('kind', 'in', ['judge_call', 'model_call']).execute();
   await db.deleteFrom('reviews').where('run_id', '=', run.id).where('decision', 'is', null).execute();
   await scoreStored(run.id, await judgeFor(run.id, req.reason), { endAt, endReason: m.endReason ?? 'rescored', status: run.status, liveLines: [], tracks: m.tracks ?? {}, vadId: m.vad ?? 'silero', rescore: true });
   return (await db.selectFrom('runs').select('score').where('id', '=', run.id).executeTakeFirstOrThrow()).score;

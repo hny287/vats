@@ -1,4 +1,4 @@
-import { GLASS } from './style';
+import { Glass } from './glass';
 import { ArrowLeftRight, AudioLines, Bot, Gavel, Mic, Radio } from 'lucide-react';
 
 /* All visuals here are drawn from the example data below, so every number shown is computed, not typed in. */
@@ -42,7 +42,8 @@ export function RunTimeline() {
   const p50 = lat[Math.floor((lat.length - 1) / 2)];
   const overs = g.filter((x) => x.gap < 0);
   return (
-    <figure className={GLASS}>
+    <Glass>
+    <figure className="relative w-full overflow-hidden rounded-[10px]">
       {/* liquid-glass approximation: translucent fill, blur and saturation, a lit top edge and a diagonal sheen. Not Apple's material, which has no web version. */}
       <span aria-hidden className="pointer-events-none absolute inset-0 bg-[linear-gradient(135deg,rgba(255,255,255,0.45),transparent_38%,transparent_70%,rgba(255,255,255,0.12))] dark:bg-[linear-gradient(135deg,rgba(255,255,255,0.10),transparent_38%,transparent_70%,rgba(255,255,255,0.04))]" />
       <figcaption className="flex items-center justify-between border-b px-5 py-3 text-xs text-muted-foreground">
@@ -85,6 +86,7 @@ export function RunTimeline() {
         ))}
       </dl>
     </figure>
+    </Glass>
   );
 }
 

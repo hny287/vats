@@ -24,7 +24,11 @@ function agent(ws: WebSocket, role: 'target' | 'tester') {
   // Silence is timed by the clock: a platform that goes quiet may stop sending frames altogether.
   const timer = setInterval(async () => {
     if (speaking || done || !heardSpeech || next >= lines.length || Date.now() - lastLoud < 700) return;
-    heardSpeech = false; speaking = true; await sleep(think()); await speak(next++);
+    heardSpeech = false; speaking = true;
+    // The agent's own reply time: silence since the other side last spoke, plus its "thinking". Compare with VATS's measured latency.
+    const quiet = Date.now() - lastLoud, t = think(); await sleep(t);
+    console.log(`[${role}] line ${next}: true reply gap ${quiet + t} ms (heard silence ${quiet} + think ${Math.round(t)})`);
+    await speak(next++);
   }, 50);
   ws.on('close', () => clearInterval(timer));
   const think = role === 'target' ? () => 650 + Math.random() * 600 : () => 350 + Math.random() * 250;

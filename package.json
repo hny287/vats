@@ -29,6 +29,7 @@
     "start:site": "SITE_ONLY=1 NEXT_TELEMETRY_DISABLED=1 next start",
     "start": "NEXT_TELEMETRY_DISABLED=1 MASTRA_TELEMETRY_DISABLED=1 next start -H 127.0.0.1",
     "lint": "eslint",
+    "vats:upgrade": "tsx --env-file=.env scripts/upgrade.mts",
     "db:migrate": "tsx --env-file=.env scripts/migrate.mts latest",
     "db:down": "tsx --env-file=.env scripts/migrate.mts down",
     "db:types": "kysely-codegen --env-file .env --dialect postgres --out-file lib/server/db-types.ts --exclude-pattern \"kysely_*\"",

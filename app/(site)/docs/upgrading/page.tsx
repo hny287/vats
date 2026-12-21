@@ -10,6 +10,12 @@ export default function Upgrading() {
 
       <H2>Upgrade</H2>
       <P>Upgrade when no run or Talk session is in progress. Runs and Talk sessions that are live when the worker stops end as error.</P>
+      <P><strong>Docker Compose:</strong> one command rebuilds the image, applies database migrations and restarts every service.</P>
+      <Pre title="terminal">{`git pull
+docker compose -f docker/compose.yml up -d --build`}</Pre>
+      <P><strong>From source with pm2:</strong> one command does every step below. It refuses while a run or Talk session is queued or in progress (add <C>--force</C> to go ahead anyway), and if the build fails it puts the previous build back, so the site stays up on the old version.</P>
+      <Pre title="terminal">{`pnpm vats:upgrade`}</Pre>
+      <P>It expects the pm2 processes to be called <C>vats-web</C> and <C>vats-worker</C>; set <C>VATS_PM2_WEB</C> and <C>VATS_PM2_WORKER</C> if yours differ. The same steps by hand:</P>
       <Pre title="terminal">{`git pull
 pnpm install --frozen-lockfile
 pnpm db:migrate          # applies new files in db/migrations, in order

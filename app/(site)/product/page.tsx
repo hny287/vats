@@ -7,11 +7,11 @@ export const metadata = pageMeta('/product');
 
 const pieces = [
   ['Tester agent', 'A character that plays the caller, kept on your own platform account. VATS briefs it with the cases when the call starts. It never says it’s a test, so your agent behaves as it would with a real caller.'],
-  ['Test suite', 'The cases: what the caller wants, what they know and the outcome you expect. One call carries all of them.'],
+  ['Test suite', 'The cases: what the caller wants, what they know and the outcome you expect. One call can carry all of them, or each case gets a call of its own.'],
   ['Scoring sheet', 'Criteria with a category, a scope, a weight and a rubric. Each one is measured from audio or judged by an LLM.'],
   ['Target agent', 'The agent under test, fetched from its platform. VATS records its version on every run.'],
   ['Tester brief', 'Per run, choose what the tester is told about the target: nothing, its opening line and role, or its full configuration. The brief is saved with the run.'],
-  ['Schedules and batches', 'Run a suite hourly, daily or weekly, or across several targets and repeats at once, with a limit on how many run together.'],
+  ['Parallel calls and batches', 'Run the whole suite in one call, or one call per case side by side, with how many go at once and the longest a call may last set before it starts. Batches also cover several targets and repeats; schedules run them hourly, daily or weekly.'],
 ];
 
 const tester = [

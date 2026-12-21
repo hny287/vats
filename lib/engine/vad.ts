@@ -45,11 +45,20 @@ const MODEL = path.join(process.cwd(), 'models', 'silero_vad.onnx');
 const WINDOW = 512; // Silero v5 at 16 kHz takes 512-sample windows (32 ms)…
 const CONTEXT = 64; // …each preceded by the last 64 samples of the previous one
 
+/**
+ * One session for every track (each passes its own state in), on one thread without spinning. The default is a pool of
+ * busy-waiting threads per session: nearly 3 cores for one call, which starved the worker when calls ran side by side.
+ */
+let shared: Promise<import('onnxruntime-node').InferenceSession> | undefined;
+const sileroSession = () => (shared ??= import('onnxruntime-node')
+  .then((ort) => ort.InferenceSession.create(MODEL, { intraOpNumThreads: 1, interOpNumThreads: 1, executionMode: 'sequential', extra: { session: { intra_op: { allow_spinning: '0' } } } }))
+  .catch((e) => { shared = undefined; throw e; }));
+
 export const sileroVad: VadAdapter = {
   id: 'silero',
   async create(o = {}) {
     const ort = await import('onnxruntime-node');
-    const session = await ort.InferenceSession.create(MODEL);
+    const session = await sileroSession();
     const g = new Gate(o.minSpeechMs ?? 120, o.minSilenceMs ?? 350);
     const threshold = o.threshold ?? 0.5;
     let state = new ort.Tensor('float32', new Float32Array(2 * 128), [2, 1, 128]);

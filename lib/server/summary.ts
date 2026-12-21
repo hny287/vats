@@ -5,20 +5,22 @@ import { Agent } from '@mastra/core/agent';
 import { sql } from 'kysely';
 import { z } from 'zod';
 import { db } from '@/lib/server/db';
+import { traceModelCall } from '@/lib/server/trace';
 import { buildModel, pickLlm } from '@/lib/server/llm';
 import { tokenCost } from '@/lib/pricing';
 import { setting } from '@/lib/server/settings';
 
+// Lengths are asked for, then trimmed below: a hard limit here throws the whole summary away over one point too many.
 const SUMMARY = z.object({
   overview: z.string().describe('3–5 plain sentences: what was tested, how the agent did overall and why, how the call ended. Name the biggest problem. No score numbers beyond the overall one.'),
-  wentWell: z.array(z.object({ point: z.string().describe('One short sentence.'), cases: z.array(z.string()).describe('Case keys it applies to, e.g. ["c1"]; empty for the whole call.') })).max(5),
-  wentWrong: z.array(z.object({ point: z.string().describe('One short sentence.'), cases: z.array(z.string()) })).max(6),
+  wentWell: z.array(z.object({ point: z.string().describe('One short sentence.'), cases: z.array(z.string()).describe('Case keys it applies to, e.g. ["c1"]; empty for the whole call.') })).describe('At most 5.'),
+  wentWrong: z.array(z.object({ point: z.string().describe('One short sentence.'), cases: z.array(z.string()) })).describe('At most 6, worst first.'),
   improvements: z.array(z.object({
     change: z.string().describe('A concrete change to the agent (its prompt, settings or flow), imperative, one sentence.'),
     why: z.string().describe('What in this run shows it is needed, with a short quote or number.'),
     cases: z.array(z.string()).describe('Case keys it would fix.'),
     priority: z.enum(['high', 'medium', 'low']),
-  })).max(6),
+  })).describe('At most 6, most important first.'),
 });
 export type RunSummary = z.infer<typeof SUMMARY> & { model: string; at: string; inTok: number; outTok: number; usd: number | null };
 
@@ -52,9 +54,13 @@ export async function writeSummary(runId: string): Promise<RunSummary | null> {
     ].join('\n')),
   ].join('\n');
   const agent = new Agent({ id: `vats-summary-${runId}`, name: 'vats-summary', instructions: INSTRUCTIONS, model: buildModel(pick) as never });
-  const r = await agent.generate(lines, { structuredOutput: { schema: SUMMARY }, maxSteps: 1, modelSettings: { temperature: 0.2 } });
+  const label = `${pick.provider} · ${pick.model}`, t0 = Date.now();
+  const r = await agent.generate(lines, { structuredOutput: { schema: SUMMARY }, maxSteps: 1, modelSettings: { temperature: 0.2 } })
+    .catch(async (error) => { await traceModelCall(runId, 'Run summary', label, lines, t0, { error }); throw error; });
+  const o = r.object as z.infer<typeof SUMMARY>;
+  await traceModelCall(runId, 'Run summary', label, lines, t0, { output: o, usage: r.usage });
   const inTok = Number(r.usage?.inputTokens ?? 0), outTok = Number(r.usage?.outputTokens ?? 0);
-  const summary: RunSummary = { ...(r.object as z.infer<typeof SUMMARY>), model: `${pick.provider} · ${pick.model}`, at: new Date().toISOString(), inTok, outTok, usd: tokenCost(pick.model, inTok, outTok, (await setting('cost')).prices) };
+  const summary: RunSummary = { ...o, wentWell: o.wentWell.slice(0, 5), wentWrong: o.wentWrong.slice(0, 6), improvements: o.improvements.slice(0, 6), model: label, at: new Date().toISOString(), inTok, outTok, usd: tokenCost(pick.model, inTok, outTok, (await setting('cost')).prices) };
   await db.updateTable('runs').set({ metrics: sql`coalesce(metrics, '{}'::jsonb) || ${JSON.stringify({ summary })}::jsonb` }).where('id', '=', runId).execute();
   return summary;
 }

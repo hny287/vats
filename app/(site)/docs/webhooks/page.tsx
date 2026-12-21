@@ -35,6 +35,7 @@ X-VATS-Signature: sha256=<hex>      (only when the endpoint has a secret)
   "score": 84
 }`}</Pre>
       <P><C>regression.opened</C> adds <C>severity</C>. Each endpoint shows its last delivery (status code and time, or the error) in Settings.</P>
+      <P>With <strong>One call per case</strong>, the calls don’t send events of their own. The batch sends one when all its calls have ended: <C>run.finished</C>, or <C>run.failed</C> if every call failed. It links to the batch and has <C>batchId</C>, <C>runIds</C>, <C>calls</C> and <C>failed</C> in place of <C>runId</C>; <C>score</C> is the average of the scored calls.</P>
 
       <H2>Verify the signature</H2>
       <P>The signature is an HMAC-SHA256 of the raw request body with the endpoint’s secret. Compute it over the bytes you received, before parsing.</P>

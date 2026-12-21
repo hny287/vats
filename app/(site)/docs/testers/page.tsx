@@ -42,7 +42,7 @@ export default function Testers() {
 
       <H2>What the tester is told at run time</H2>
       <UL items={[
-        'Every case of the suite, in one call. One run is one call.',
+        'Every case of the suite in one call, or, with one call per case, only the case for that call. One run is one call.',
         'Never to say it is a test. An agent that knows it is being tested behaves differently, and prompt-injection cases would test nothing.',
         'To wait for the target’s greeting when the target speaks first, and answer it instead of talking over it.',
         'To keep the call open until every case is covered, and to leave agreeing or confirming for last, because many agents hang up once the caller agrees.',

@@ -79,7 +79,7 @@ export function BatchesView({ batches: BATCHES, schedules }: { batches: Batch[];
               <CardContent className="grid gap-3">
                 <Progress value={b.total ? (b.done / b.total) * 100 : 0} />
                 <div className="grid gap-1.5">
-                  {b.targets.map((t) => <div key={t} className="flex items-center justify-between text-sm"><span>{targetName(t)}</span>{b.scores[t] === null ? <span className="text-xs text-muted-foreground">running…</span> : <ScoreNumber value={b.scores[t] ?? undefined} />}</div>)}
+                  {b.targets.map((t) => <div key={t} className="flex items-center justify-between text-sm"><span>{targetName(t)}</span>{b.scores[t] === null ? <span className="text-xs text-muted-foreground">{b.status === 'running' ? 'running…' : 'not scored'}</span> : <ScoreNumber value={b.scores[t] ?? undefined} />}</div>)}
                 </div>
               </CardContent>
             </Card>

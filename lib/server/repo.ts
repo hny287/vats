@@ -2,6 +2,7 @@ import { displayTz } from '@/lib/server/settings';
 import 'server-only';
 import { sql } from 'kysely';
 import { db } from '@/lib/server/db';
+import { averageScore } from '@/lib/call-plan';
 import type { Agent, Case, Connection, Criterion, ModelConfig, PlatformId, Sheet, Suite } from '@/lib/mock';
 import type { HistRun } from '@/lib/data';
 import type { Adapter, KindId } from '@/lib/registry';
@@ -30,7 +31,7 @@ export async function listConnections(): Promise<Connection[]> {
 
 export async function listAgents(): Promise<Agent[]> {
   const rows = await db.selectFrom('agents').selectAll()
-    .select((e) => e.selectFrom('runs').whereRef('runs.target_id', '=', 'agents.id').where('runs.score', 'is not', null).orderBy('runs.created_at', 'desc').limit(1).select('runs.score').as('last_score'))
+    .select((e) => e.selectFrom('runs').whereRef('runs.target_id', '=', 'agents.id').where('runs.score', 'is not', null).where(sql<boolean>`runs.snapshot->>'split' is null`).orderBy('runs.created_at', 'desc').limit(1).select('runs.score').as('last_score'))
     .orderBy('role', 'desc').orderBy('created_at').execute();
   return rows.map((r) => {
     const c = obj(r.config);
@@ -153,7 +154,7 @@ export async function listRuns(opts: { limit?: number } = {}): Promise<HistRun[]
       critByName: Object.fromEntries(scores.filter((s) => s.run_id === r.id && s.value !== null).map((s) => [s.criterion_name, s.value as number])),
       talkRatio: typeof m.talkRatio === 'number' ? m.talkRatio : undefined, sides: (m.sides as Record<string, Record<string, number | null>> | undefined) ?? undefined,
       coverage: (m.coverage as { reached: number; total: number } | undefined) ?? undefined, endReason: typeof m.endReason === 'string' ? m.endReason : undefined,
-      caseNow: m.caseNow as number | undefined, batchId: r.batch_id ?? undefined, perCase: (m.perCase as Record<string, number | null> | undefined) ?? undefined,
+      caseNow: m.caseNow as number | undefined, batchId: r.batch_id ?? undefined, waiting: r.status === 'queued' && typeof m.waiting === 'string' ? m.waiting : undefined, onlyCase: (() => { const s = r.snapshot as { split?: boolean; cases?: { key: string; title: string }[] }; return s.split && s.cases?.[0] ? { key: s.cases[0].key, title: s.cases[0].title } : undefined; })(), perCase: (m.perCase as Record<string, number | null> | undefined) ?? undefined,
     };
   });
 }
@@ -177,11 +178,12 @@ export async function listReviews() {
 }
 
 export async function listBatches() {
-  const [batches, runs] = await Promise.all([db.selectFrom('batches').selectAll().orderBy('created_at', 'desc').execute(), db.selectFrom('runs').select(['batch_id', 'target_id', 'score', 'status']).where('batch_id', 'is not', null).execute()]);
+  const [batches, runs] = await Promise.all([db.selectFrom('batches').selectAll().orderBy('created_at', 'desc').execute(), db.selectFrom('runs').select(['batch_id', 'target_id', 'score', 'status', sql<boolean>`snapshot->>'split' is not null`.as('split')]).where('batch_id', 'is not', null).orderBy('created_at', 'desc').execute()]);
   return batches.map((b) => {
     const rs = runs.filter((r) => r.batch_id === b.id);
-    const targets = [...new Set(rs.map((r) => r.target_id))];
-    return { id: b.id, name: b.name, tester: b.tester_id, suite: b.suite_id, sheet: b.sheet_id, status: b.status as 'running' | 'done', created: ago(b.created_at), done: rs.filter((r) => r.score !== null).length, total: rs.length, targets, scores: Object.fromEntries(targets.map((t) => [t, rs.find((r) => r.target_id === t && r.score !== null)?.score ?? null])) };
+    const targets = [...new Set(rs.map((r) => r.target_id))], perCase = rs.some((r) => r.split);
+    const done = rs.filter((r) => ['done', 'stopped', 'error'].includes(r.status)).length;
+    return { id: b.id, name: b.name, tester: b.tester_id, suite: b.suite_id, sheet: b.sheet_id, status: (rs.length && done === rs.length ? 'done' : b.status) as 'running' | 'done', created: ago(b.created_at), perCase, concurrency: b.concurrency, done, total: rs.length, targets, scores: Object.fromEntries(targets.map((t) => [t, perCase ? averageScore(rs.filter((r) => r.target_id === t)) : rs.find((r) => r.target_id === t && r.score !== null)?.score ?? null])) };
   });
 }
 
@@ -230,7 +232,7 @@ export async function getRunDetail(id: string) {
 }
 
 export async function listJudgeCalls(limit = 200) {
-  const rows = await db.selectFrom('run_events').innerJoin('runs', 'runs.id', 'run_events.run_id').select(['run_events.id', 'run_events.run_id', 'run_events.payload', 'runs.created_at']).where('run_events.kind', '=', 'judge_call').orderBy('run_events.id', 'desc').limit(limit).execute();
+  const rows = await db.selectFrom('run_events').innerJoin('runs', 'runs.id', 'run_events.run_id').select(['run_events.id', 'run_events.run_id', 'run_events.payload', 'runs.created_at']).where('run_events.kind', 'in', ['judge_call', 'model_call']).orderBy('run_events.id', 'desc').limit(limit).execute();
   return rows.map((r) => {
     const p = obj(r.payload);
     return { id: String(r.id), run: r.run_id, ts: new Date(r.created_at).getTime(), criterion: String(p.criterion ?? ''), caseKey: (p.case as string | null) ?? null, model: String(p.model ?? ''), ms: Number(p.ms ?? 0), level: p.level as number | undefined, confidence: p.confidence as number | undefined, inputTokens: (p.inputTokens as number | null) ?? null, outputTokens: (p.outputTokens as number | null) ?? null, error: p.error as string | undefined, prompt: p.prompt as string | undefined, output: p.output as unknown };

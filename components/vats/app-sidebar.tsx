@@ -3,9 +3,10 @@
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useTheme } from 'next-themes';
-import { Activity, AudioLines, Blocks, Bot, ChevronsUpDown, ClipboardList, Cpu, Gauge, Layers, Lightbulb, ListChecks, LogOut, Moon, Play, Plug, Radio, ScrollText, Settings, Siren, Sun, Waypoints } from 'lucide-react';
+import { Activity, AudioLines, Blocks, Bot, Bug, ChevronsUpDown, ClipboardList, Cpu, Gauge, Layers, Lightbulb, ListChecks, LogOut, Moon, Play, Plug, Radio, ScrollText, Settings, Siren, Sun, Waypoints } from 'lucide-react';
 import { logout } from '@/lib/server/auth-actions';
 import { VERSION } from '@/lib/version';
+import { bugReportUrl } from '@/lib/report-bug';
 import { allows, type Permissions, type Resource } from '@/lib/permissions';
 import {
   Sidebar, SidebarContent, SidebarFooter, SidebarGroup, SidebarGroupContent, SidebarGroupLabel, SidebarHeader,
@@ -13,6 +14,7 @@ import {
 } from '@/components/ui/sidebar';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@/components/ui/dropdown-menu';
 import { AsciiBg } from '@/components/site/ascii-bg';
+import { Glass } from '@/components/site/glass';
 import { useData } from '@/components/vats/data-context';
 
 type Item = { href: string; label: string; icon: typeof Play; badge?: number };
@@ -103,9 +105,10 @@ export function AppSidebar({ user }: { user: { name: string; email: string; perm
       <SidebarFooter className="p-3">
         <SidebarMenu>
           <SidebarMenuItem>
+            <Glass radius={10}>
             <DropdownMenu>
               <DropdownMenuTrigger asChild>
-                <SidebarMenuButton size="lg" tooltip={user.name} className="bg-background/70 shadow-[0_0_0_1px_var(--sidebar-border)] backdrop-blur-md data-[state=open]:bg-background">
+                <SidebarMenuButton size="lg" tooltip={user.name} className="bg-transparent hover:bg-background/40 data-[state=open]:bg-background/50">
                   <span className="grid size-8 shrink-0 place-items-center rounded-full bg-primary/10 text-sm font-semibold text-primary">{user.name.slice(0, 1).toUpperCase()}</span>
                   <span className="grid min-w-0 flex-1 leading-tight"><span className="truncate text-sm font-medium">{user.name}</span><span className="truncate text-xs text-muted-foreground">{user.email}</span></span>
                   <ChevronsUpDown className="ml-auto size-4 text-muted-foreground" />
@@ -118,12 +121,15 @@ export function AppSidebar({ user }: { user: { name: string; email: string; perm
                   {resolvedTheme === 'dark' ? <Sun /> : <Moon />} {resolvedTheme === 'dark' ? 'Light' : 'Dark'} theme
                 </DropdownMenuItem>
                 <DropdownMenuItem asChild><Link href="/settings"><Settings /> Settings</Link></DropdownMenuItem>
+                {/* GitHub's bug form, filled in with the version (and the run, on a run page). Needs a GitHub account to submit. */}
+                <DropdownMenuItem asChild><a href={bugReportUrl({ runId: path.match(/^\/runs\/([0-9a-f-]{36})/)?.[1] })} target="_blank" rel="noopener noreferrer"><Bug /> Report a bug</a></DropdownMenuItem>
                 <DropdownMenuSeparator />
                 <form action={logout}>
                   <DropdownMenuItem asChild><button type="submit" className="w-full"><LogOut /> Sign out</button></DropdownMenuItem>
                 </form>
               </DropdownMenuContent>
             </DropdownMenu>
+            </Glass>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

@@ -17,7 +17,7 @@ const groups: [string, [string, string][]][] = [
   ['Runs', [
     ['runs', 'Status, tester, target, suite, sheet, batch, frozen snapshot of cases, criteria and tester brief, target version, room, score, cost, metrics (including case coverage, cost breakdown and the run summary), error, timestamps, stop request.'],
     ['run_sessions', 'One per side: platform, remote session id, transport, track, recording key, end reason.'],
-    ['run_events', 'Timeline: speech start/stop per side, case markers, logs, judge calls.'],
+    ['run_events', 'Timeline: speech start/stop per side, case markers, logs, judge calls, other model calls (run summary, case splitter).'],
     ['turns', 'Turn number, side, case, start and end, latency, text, source.'],
     ['case_segments', 'Each case’s stretch of the call.'],
     ['scores', 'One row per criterion per case (or per call): level, max level, value, evidence, reasoning, confidence.'],

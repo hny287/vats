@@ -13,7 +13,7 @@ import { DataBoundary } from '@/components/site/data-boundary';
 import { TesterCard } from '@/components/site/tester-card';
 import { CopyUrl } from '@/components/site/copy-url';
 import { PixelBg } from '@/components/site/pixel-bg';
-import { GLASS } from '@/components/site/style';
+import { Glass } from '@/components/site/glass';
 import { BRANDS, LogoTile, Mark, siGithub } from '@/components/site/logos';
 import { PLANNED_PLATFORMS, PLATFORMS, STATUS_LABEL, type PlatformStatus } from '@/lib/mock';
 
@@ -133,7 +133,7 @@ export default function Home() {
         <PixelBg />
         <div className="mx-auto grid max-w-7xl items-start gap-8 px-6 py-24 lg:grid-cols-[1fr_1.4fr]">
           {/* Text sits on liquid-glass panels; the pixel field shows around and through them. */}
-          <div className={`${GLASS} p-8`}>
+          <Glass className="p-8">
             <h2 className="text-3xl font-light md:text-4xl">Running in ten minutes.</h2>
             <p className="mt-4 max-w-[52ch] text-muted-foreground">Open source and self-hosted. One Docker Compose file starts Postgres, the web app, the worker, LiveKit and HTTPS on your own server.</p>
             <div className="mt-8"><CopyUrl url={GITHUB} /></div>
@@ -146,17 +146,17 @@ export default function Home() {
               <p className="text-sm text-muted-foreground">Paste this into Claude Code, Cursor, Codex or any coding agent that can run commands on your server. It asks you for your domain and IP, and never prints your secrets.</p>
               <div className="max-h-56 overflow-y-auto rounded-[10px]"><Code>{INSTALL_PROMPT}</Code></div>
             </div>
-          </div>
+          </Glass>
           <ol className="grid gap-4">
             {INSTALL.map(([t, d, cmd], k) => (
-              <li key={t} className={`${GLASS} grid gap-3 p-5 md:grid-cols-[2.5rem_minmax(0,1fr)]`}>
+              <li key={t}><Glass className="grid gap-3 p-5 md:grid-cols-[2.5rem_minmax(0,1fr)]">
                 <span className="grid size-9 place-items-center rounded-full bg-primary text-sm text-primary-foreground">{k + 1}</span>
                 <div className="grid min-w-0 gap-2">
                   <h3 className="text-lg">{t}</h3>
                   <p className="text-sm text-muted-foreground">{d}</p>
                   <Code>{cmd}</Code>
                 </div>
-              </li>
+              </Glass></li>
             ))}
           </ol>
         </div>
@@ -245,8 +245,8 @@ export default function Home() {
               <p className="mt-3 text-sm text-muted-foreground">Every run records the agent version, so two prompts or two models line up side by side.</p>
             </div>
             <div className="bg-background p-8 md:col-span-3">
-              <h3 className="text-xl">Runs in parallel, or on a schedule</h3>
-              <p className="mt-3 text-sm text-muted-foreground">Each run gets its own room and sessions. Batches fan one suite out across agents or repeats. Schedules run it hourly, daily or weekly.</p>
+              <h3 className="text-xl">Every case at once, or on a schedule</h3>
+              <p className="mt-3 text-sm text-muted-foreground">Run a suite as one call, or give every case its own call and run them side by side. Batches fan a suite out across agents or repeats. Schedules run it hourly, daily or weekly.</p>
             </div>
             <div className="bg-[#0b0d12] p-8 text-white md:col-span-3 dark:bg-[#161a26]">
               <h3 className="text-xl">Your models, your keys</h3>

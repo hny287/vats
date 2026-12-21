@@ -67,6 +67,7 @@ target platform ⇄ session ⇄ bridge "target" ┘                             
 - **One room per run.** VATS creates a LiveKit room (`run-<id>`) on its own server, opens a session on each agent's platform through its API and bridges both into the room. Runs share nothing, so they can run concurrently. Settings → Room server → "Rooms at the same time" (default 10) caps how many rooms are open at once; runs and Talk sessions wait for a free room.
 - **Measured from the audio.** Each side is recorded on its own track. Voice activity detection (Silero or energy) gives turn latency (p50, p90, max), talk-overs, long silences, barge-in yield and time to first word. Only the target's silences count (slow to answer or pausing mid-turn), not the tester's thinking time. No diarisation needed.
 - **A whole suite in one call.** The tester is briefed with every test case at call time and marks each one with `start_case` / `end_case` tool calls (silent on Vapi). It keeps the call open until every case is covered and leaves agreeing or confirming for last. If a tester can't call tools, an LLM splits the transcript into cases afterwards. The tester never says it is a test, on purpose: that would change the target's behaviour and defeat prompt-injection cases.
+- **One call per case.** Run test → Call setup: run the suite as one call, or give every case its own call and room, several at once. Set calls at once, max minutes per call and repeats before it starts; the page shows which limit holds calls back. The calls are grouped in a batch with one row per case, the average score, Stop all calls and one notification, and they stay out of regression alerts.
 - **Incomplete runs.** If the call ends before every case is reached, the missing cases score 0 ("Not reached") and the run shows "Incomplete · N of M cases".
 - **Tester brief.** Per run, choose what the tester is told about the target: nothing, its opening line and role (default), or its full configuration (adds the target's own instructions, which weakens policy and prompt-leak cases). The choice is frozen with the run and shown in the report's Meta tab.
 - **Scoring sheets with rubrics.** Every criterion is measured or judged, scoped per turn, case or call, weighted, and has a rubric, measured ones included. The weighted result is a score out of 100.
@@ -303,7 +304,8 @@ Application route files (and the middleware) are named `page.app.tsx`, `route.ap
 
 - ElevenLabs Agents, Telnyx, Retell and LiveKit Agents haven't been run against real accounts yet. Bolna is untested as a tester.
 - Bolna has no case markers; its runs rely on the AI splitter.
-- A target that hangs up after one scenario ends the run early. The remaining cases count as not reached (by design: one run is one call).
+- A target that hangs up after one scenario ends the run early. The remaining cases count as not reached (by design: one run is one call). Run such targets with one call per case.
+- With the tester and the target on the same platform, each call uses two of that platform's concurrent calls. A call the platform refuses for being at its limit waits and tries again every 20 s, for up to 10 minutes; keeping Calls at once within your plan's limit avoids the wait.
 - Talk shows no transcript for Bolna yet: Bolna sends none during the call.
 - Storage, notifications and the room server are fixed implementations, not swappable adapters yet.
 
