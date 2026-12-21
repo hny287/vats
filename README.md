@@ -19,6 +19,7 @@ A tester agent calls yours, works through your test cases out loud, and VATS sco
 
 ## Contents
 
+- [What's new](#whats-new)
 - [Why VATS](#why-vats)
 - [How it works](#how-it-works)
 - [Features](#features)
@@ -31,6 +32,16 @@ A tester agent calls yours, works through your test cases out loud, and VATS sco
 - [Contributing](#contributing)
 - [Known limitations](#known-limitations)
 - [License](#license)
+
+## What's new
+
+**v0.2.0** (December 2026)
+
+- **One call per case.** Run the suite as one call, or give every case its own call, several at once, with calls at once, max minutes per call and repeats set before it starts. Results come together in a batch with the average score.
+- **Reliable parallel calls.** Calls no longer fail when several run at once, and a call the platform refuses for being at its limit waits and retries.
+- **Fuller traces**, a **Report a bug** link in the app and on the site, and a one-command upgrade: `pnpm vats:upgrade`.
+
+Every change, and how to upgrade: [CHANGELOG.md](CHANGELOG.md) · [Releases](https://github.com/hny287/vats/releases)
 
 ## Why VATS
 
@@ -163,6 +174,8 @@ Build with `pnpm build`, run `next start` (e.g. `pnpm start -p 3200`) and `pnpm 
 
 After a code change, rebuild and restart the web app; worker changes need a worker restart.
 
+To upgrade: `pnpm vats:upgrade` (pulls, installs, migrates, rebuilds and restarts the pm2 processes, and won't run during a call). With Docker Compose: `git pull`, then `docker compose -f docker/compose.yml --env-file docker/.env up -d --build`.
+
 ## Configuration
 
 <details>
@@ -287,9 +300,10 @@ test/                self-checks and local test agents
 | `pnpm worker` | Run worker |
 | `pnpm db:migrate` / `pnpm db:down` | Apply / roll back migrations (`db/migrations`) |
 | `pnpm db:types` | Regenerate `lib/server/db-types.ts` after a migration |
+| `pnpm vats:upgrade [--force]` | Upgrade a from-source install under pm2: pull, install, migrate, build, restart |
 | `pnpm user:add <email> "<name>" [role]` | Add a user (password asked at a hidden prompt). Role: `admin` (default), `member`, `viewer` or a custom role id |
 | `pnpm test:agents` / `pnpm smoke [sheetId]` | Local test agents and an end-to-end run |
-| `pnpm tsx test/<name>.check.mts` | Focused self-checks: `alerts`, `assist`, `audio`, `bolna`, `greets`, `measure`, `permissions`, `schedule`, `splitter`, `stt`, `target-brief`, `webrtc`, `ws-session` |
+| `pnpm tsx test/<name>.check.mts` | Focused self-checks: `alerts`, `assist`, `audio`, `call-plan`, `bolna`, `greets`, `measure`, `permissions`, `schedule`, `splitter`, `stt`, `target-brief`, `webrtc`, `ws-session` |
 | `pnpm db:seed` | Sample data for development only; refuses once real data exists |
 
 ### Website only
@@ -297,6 +311,10 @@ test/                self-checks and local test agents
 `pnpm build:site` (or `SITE_ONLY=1 next build`) builds just the public website and documentation, with no database, secrets or application: every app page and API route returns 404. It builds into `.next-site/`, so it never overwrites the application build. Serve it with `pnpm start:site`.
 
 Add `STATIC=1` to export plain files for static hosting instead, with `BASE_PATH` for a sub-path and `PUBLIC_URL` set to the full address. That is how [the public site](https://hny287.github.io/vats/) is published to GitHub Pages on every push to `main` (`.github/workflows/pages.yml`).
+
+### Releases
+
+The version lives in `package.json`. To release, bump it, add a section for it at the top of [CHANGELOG.md](CHANGELOG.md) (`## v1.2.3 · date`) and update [What's new](#whats-new). When that reaches `main`, `.github/workflows/release.yml` tags it and publishes the GitHub release with the changelog section as its notes. It refuses if the README doesn't mention the new version, and does nothing when the version already has a release.
 
 Application route files (and the middleware) are named `page.app.tsx`, `route.app.ts`, `middleware.app.ts` and so on; that suffix is what keeps them out of these builds, so new app routes need it too.
 
