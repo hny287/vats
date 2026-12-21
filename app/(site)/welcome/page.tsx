@@ -245,8 +245,8 @@ export default function Home() {
               <p className="mt-3 text-sm text-muted-foreground">Every run records the agent version, so two prompts or two models line up side by side.</p>
             </div>
             <div className="bg-background p-8 md:col-span-3">
-              <h3 className="text-xl">Runs in parallel, or on a schedule</h3>
-              <p className="mt-3 text-sm text-muted-foreground">Each run gets its own room and sessions. Batches fan one suite out across agents or repeats. Schedules run it hourly, daily or weekly.</p>
+              <h3 className="text-xl">Every case at once, or on a schedule</h3>
+              <p className="mt-3 text-sm text-muted-foreground">Run a suite as one call, or give every case its own call and run them side by side. Batches fan a suite out across agents or repeats. Schedules run it hourly, daily or weekly.</p>
             </div>
             <div className="bg-[#0b0d12] p-8 text-white md:col-span-3 dark:bg-[#161a26]">
               <h3 className="text-xl">Your models, your keys</h3>

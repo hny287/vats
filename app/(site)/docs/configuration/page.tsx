@@ -38,9 +38,9 @@ export default function Configuration() {
       <P>Settings is one page per section, grouped as You, Workspace, Integrations and Infrastructure. Each section needs its own permission.</P>
       <P>Settings → Run defaults. Read by the worker when a run starts.</P>
       <Table head={['Setting', 'Default', 'Effect']} rows={[
-        ['Longest session', '20 min', 'A run ends with “max duration reached” after this long (1 to 120).'],
+        ['Longest session', '20 min', 'A run ends with “max duration reached” after this long (1 to 120). Run test → Call setup → Max minutes per call sets it for one run.'],
         ['Grace after the last case', '10 s', 'Once the tester has ended every case, the call is ended this long afterwards.'],
-        ['Runs at the same time', '4', 'How many runs the worker executes at once (1 to 32). Batches can set a lower limit of their own.'],
+        ['Runs at the same time', '4', 'How many runs the worker executes at once (1 to 32). Batches, and runs with one call per case, can set a lower limit of their own.'],
         ['Silence threshold', '3 s', 'A target’s silence longer than this counts in the metrics.'],
         ['Retry a failed start', 'On', 'If a platform can’t start a session, try once more after 3 seconds before failing the run.'],
       ]} />

@@ -37,7 +37,7 @@ export default function DocsHome() {
         <li>creates a fresh LiveKit room on its own LiveKit server,</li>
         <li>starts a session for each agent through that platform’s API and brings both into the room,</li>
         <li>records each side on its own track and detects speech on each track,</li>
-        <li>lets the tester work through every test case in one call, marking each case with tool calls,</li>
+        <li>lets the tester work through every test case in one call, or gives each case a call of its own, several at once, marking each case with tool calls,</li>
         <li>measures latency, talk-overs and silence from the audio, and has an LLM judge score the rest against your rubric,</li>
         <li>writes a summary of the run with what to improve in the agent.</li>
       </ol>
@@ -49,8 +49,8 @@ export default function DocsHome() {
         ['Tester', 'An agent on one of your platforms that plays the caller, with a persona. VATS briefs it with the test cases at call time.'],
         ['Suite', 'A list of test cases. Each case has a key (c1, c2…), a title, the caller’s intent, details the caller knows and the expected outcome.'],
         ['Scoring sheet', 'A list of criteria. Each criterion is measured (from audio) or judged (by an LLM), has a scope (turn, case or call), a weight and a rubric.'],
-        ['Run', 'One call between a tester and a target, using one suite and one sheet. A run produces turns, case segments, metrics, scores and recordings.'],
-        ['Batch', 'Many runs started together: one suite across several targets, or the same run repeated. A schedule starts a batch hourly, daily or weekly.'],
+        ['Run', 'One call between a tester and a target, using one suite and one sheet. A run covers the whole suite, or one case when the suite runs one call per case. It produces turns, case segments, metrics, scores and recordings.'],
+        ['Batch', 'Many runs started together: one suite across several targets, the same run repeated, or a suite run one call per case. A schedule starts a batch hourly, daily or weekly.'],
         ['Talk session', 'You talking to one agent from your browser, to hear it before testing it.'],
         ['Connection', 'A stored API key for one platform account. Agents are fetched through connections.'],
         ['Adapter', 'A swappable implementation of one part of the system: a platform connector, an LLM, an STT provider, a VAD, storage or a notification channel.'],

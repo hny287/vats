@@ -268,6 +268,7 @@ function Sheet({ s, set, next }: P) {
 }
 
 function RunForm({ s, set, next }: P) {
+  const [split, setSplit] = useState(false);
   const b = BRIEFS.find((x) => x.id === s.brief)!;
   return (
     <div className="grid gap-5">
@@ -280,10 +281,13 @@ function RunForm({ s, set, next }: P) {
         <Field label="What the tester knows about your agent" wide>
           <div className="grid gap-2"><div className="flex flex-wrap gap-2">{BRIEFS.map((x) => <Chip key={x.id} on={x.id === s.brief} onClick={() => set({ brief: x.id })}>{x.label}</Chip>)}</div><p className="text-xs text-muted-foreground">{b.note}</p></div>
         </Field>
+        <Field label="Calls" wide>
+          <div className="grid gap-2"><div className="flex flex-wrap gap-2"><Chip on={!split} onClick={() => setSplit(false)}>One call for all cases</Chip><Chip on={split} onClick={() => setSplit(true)}>One call per case</Chip></div><p className="text-xs text-muted-foreground">{split ? `${s.cases.size} calls, ${Math.min(3, s.cases.size)} at a time, up to 5 minutes each. Results come together on one page.` : 'The tester covers the whole suite in one conversation, up to 20 minutes.'}</p></div>
+        </Field>
       </div>
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs text-muted-foreground">One call covers every case. The tester never says it’s a test.</p>
-        <Hot next={next}><Play className="size-4" /> Start run</Hot>
+        <p className="text-xs text-muted-foreground">The tester never says it’s a test.</p>
+        <Hot next={next}><Play className="size-4" /> {split ? `Start ${s.cases.size} calls` : 'Start run'}</Hot>
       </div>
     </div>
   );
@@ -419,7 +423,7 @@ const STEPS: Step[] = [
   { chapter: 'Set up', label: 'The tester', path: '/agents/new', nav: 'Agents', title: 'A character, not a script', body: 'Persona, tone, behaviour, patience and a voice from your account. Created on your Vapi account, so it stays yours.', action: 'Click Create on Vapi', Screen: TesterForm, waits: true },
   { chapter: 'Set up', label: 'Test cases', path: '/suites/new', nav: 'Test suites', title: 'Cases from your agent’s own rules', body: 'Happy paths, edge cases, a policy limit and a prompt attack. Switch any case off: the call and the report follow.', action: 'Choose cases, then Save suite', Screen: Suite, waits: true },
   { chapter: 'Set up', label: 'Scoring sheet', path: '/sheets', nav: 'Scoring sheets', title: 'Decide what good means', body: 'Drag a weight and watch the score move. Every criterion has a rubric, measured ones too.', action: 'Adjust weights, then Use this sheet', Screen: Sheet },
-  { chapter: 'Run', label: 'Start the run', path: '/run', nav: 'Runs', title: 'One call covers every case', body: 'Choose how much the tester knows about your agent. Your choice is frozen with the run and shown in the report.', action: 'Choose a brief, then Start run', Screen: RunForm },
+  { chapter: 'Run', label: 'Start the run', path: '/run', nav: 'Runs', title: 'One call, or one per case', body: 'Choose how much the tester knows about your agent, and whether the suite runs as one call or one call per case, side by side. Your choices are frozen with the run.', action: 'Choose a brief, then Start run', Screen: RunForm },
   { chapter: 'Run', label: 'The live call', path: '/runs/7f3a2c1e', nav: 'Runs', title: 'Two agents, one room', body: 'Both join a LiveKit room on your server. Every turn is recorded and timed; talk-overs are flagged as they happen.', action: 'Watch the call (pause or listen in), then Open report', Screen: Live, waits: true },
   { chapter: 'Results', label: 'The report', path: '/runs/7f3a2c1e', nav: 'Runs', title: 'A score you can argue with', body: 'Open any criterion for its rubric and evidence. Disagree? Override the level and the run is rescored.', action: 'Open a criterion, then Run it on every change', Screen: Report },
   { chapter: 'Results', label: 'Every change, in CI', path: '/settings/api-keys', nav: 'Settings', title: 'Catch regressions before callers do', body: 'Start runs from CI and fail the build when a prompt change makes your agent slower or ruder. Drag the threshold.', action: 'Set a threshold, then Finish the tour', Screen: CI },

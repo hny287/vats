@@ -23,7 +23,7 @@ export default function Quickstart() {
       ]} />
 
       <H2>3. Run it</H2>
-      <P><strong>Run test</strong> → pick tester, target, suite and sheet, choose what the tester is told about the target (the default, opening line and role, is right for most tests), then start. The run is queued; the worker picks it up within about two seconds when a room is free. While it is live you can listen in, follow the transcript and press Stop (VATS scores what was recorded). When it finishes, the report opens with a summary (what went well, what went wrong, what to change in the agent), then the score, every criterion with the judge’s reasoning, per-case results, both recordings, the transcript and the cost.</P>
+      <P><strong>Run test</strong> → pick tester, target, suite and sheet, choose what the tester is told about the target (the default, opening line and role, is right for most tests), and under Call setup choose one call for the whole suite or one call per case, then start. The run is queued; the worker picks it up within about two seconds when a room is free. While it is live you can listen in, follow the transcript and press Stop (VATS scores what was recorded). When it finishes, the report opens with a summary (what went well, what went wrong, what to change in the agent), then the score, every criterion with the judge’s reasoning, per-case results, both recordings, the transcript and the cost.</P>
       <Note>If the target hangs up before every case was reached, the run is marked <strong>Incomplete</strong> and the missing cases score 0. See <Link href="/docs/runs#incomplete-runs" className="text-primary hover:underline">Run lifecycle</Link>.</Note>
 
       <H2>4. Or try it without a platform account</H2>
