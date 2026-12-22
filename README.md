@@ -35,6 +35,8 @@ A tester agent calls yours, works through your test cases out loud, and VATS sco
 
 ## What's new
 
+**v0.3.1** (December 2026): the Agents page no longer crashes on testers imported from Vapi, and a Vapi tester that goes silent on its turn is asked to answer instead of the call dying.
+
 **v0.3.0** (December 2026)
 
 - **Two agents, one line.** VATS connects the agents directly, like a phone line, instead of through a LiveKit room: faster turns, full 16 kHz audio, and latency measured within about 30–80 ms.

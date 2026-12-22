@@ -2,6 +2,17 @@
 
 Every release of VATS. The section for a version becomes its GitHub release notes: merging a version bump into `main` publishes the release (`.github/workflows/release.yml`).
 
+## v0.3.1 · 2026-12-22
+
+Fixes for imported agents and silent testers.
+
+### Fixed
+- The Agents page crashed (React error #31) when it listed a tester imported from Vapi, because the agent's voice and model were Vapi setting objects. They now show as text, for example `11labs · wPZU8…`.
+- A Vapi tester that goes silent on its own turn (its model returns an empty reply, and Vapi doesn't retry) no longer lets the call die on the target's silence timeout. After 6 s of dead air on the tester's turn, VATS asks it to answer through Vapi's live call control, at most 3 times a call. Each prompt is logged with the run, and the summary doesn't blame the agent for the silence.
+
+### Upgrading
+`git pull`, then `docker compose -f docker/compose.yml --env-file docker/.env up -d --build`. From source: `pnpm vats:upgrade`. No database migrations.
+
 ## v0.3.0 · 2026-12-22
 
 The two agents now talk to each other directly, latency is measured to within tens of milliseconds, and reports explain what went wrong and why.
