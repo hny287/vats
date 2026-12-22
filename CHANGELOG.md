@@ -2,6 +2,29 @@
 
 Every release of VATS. The section for a version becomes its GitHub release notes: merging a version bump into `main` publishes the release (`.github/workflows/release.yml`).
 
+## v0.3.0 · 2026-12-22
+
+The two agents now talk to each other directly, latency is measured to within tens of milliseconds, and reports explain what went wrong and why.
+
+### New
+- Direct connection: VATS connects the tester and your agent itself, like a phone line, passing each side's audio to the other at real-time speed. Before, the audio went through a LiveKit room, which added about 45–160 ms each way, up to 0.85 s after a burst of speech, and cut the upper half of the voice. The room still carries every call for Listen live and Talk.
+- Platform's own timing: for agents on Vapi, the report shows Vapi's per-reply timing (hearing, deciding the caller finished, model, voice, and the network) beside VATS's measurement.
+- Turn-taking: the report lists each side's pauses inside its own answer, cut-ins and restarted sentences, with times and words.
+- Phone-line audio: Run test → Call setup → Audio → Phone line runs the call over 8 kHz telephone audio (G.711 μ-law), so your agent hears and speaks as on a phone call. Vapi only for now.
+- Testers on Vapi use smart endpointing, so they wait for the other side to finish a sentence instead of cutting into its pauses, and send case markers without waiting for VATS's reply.
+
+### Fixed
+- Response latency counted a pause inside an answer as a new response, so reports showed responses of 10–30 s that never happened. Only turns that answer the other side count now.
+- Crackling audio: a byte split across two platform messages was dropped and shifted every later sample; recordings no longer insert milliseconds of silence for timing jitter; a 40 ms cushion keeps a late packet from breaking a word.
+- The run summary could read the tester's timing as the agent's. It now waits for the agent's timing and labels the tester's.
+
+### Improved
+- The run summary says which side caused a problem (the tester is part of the test) and bases latency advice on the agent's slowest step.
+- Measured against agents that log their own reply times, VATS's latency is within about 30–80 ms.
+
+### Upgrading
+`git pull`, then `docker compose -f docker/compose.yml --env-file docker/.env up -d --build`. From source: `pnpm vats:upgrade`. No database migrations.
+
 ## v0.2.0 · 2026-12-21
 
 One call per case, reliable parallel calls, and fuller traces.

@@ -35,7 +35,13 @@ A tester agent calls yours, works through your test cases out loud, and VATS sco
 
 ## What's new
 
-**v0.2.0** (December 2026)
+**v0.3.0** (December 2026)
+
+- **Two agents, one line.** VATS connects the agents directly, like a phone line, instead of through a LiveKit room: faster turns, full 16 kHz audio, and latency measured within about 30–80 ms.
+- **Reports that explain.** Vapi's own per-reply timing beside VATS's measurement, a turn-taking panel (pauses, cut-ins, restarts), and a summary that says which side caused a problem.
+- **Phone-line audio** (8 kHz, Vapi for now), smarter testers on Vapi, and fixes for crackling audio and inflated latency.
+
+**v0.2.0**
 
 - **One call per case.** Run the suite as one call, or give every case its own call, several at once, with calls at once, max minutes per call and repeats set before it starts. Results come together in a batch with the average score.
 - **Reliable parallel calls.** Calls no longer fail when several run at once, and a call the platform refuses for being at its limit waits and retries.
