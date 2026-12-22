@@ -25,7 +25,7 @@ const tester = [
 
 const lifecycle = [
   ['Queued', 'The worker picks up the run.'],
-  ['Live', 'Room open, both sessions joined, recording each track.'],
+  ['Live', 'Both sessions connected and talking; each side recorded on its own track.'],
   ['Scoring', 'Turns, cases and metrics computed; the judge reads each case and writes a summary.'],
   ['Done', 'Report ready, notifications sent, regression rules checked.'],
 ];
@@ -66,8 +66,8 @@ const after = [
 export default function Product() {
   return (
     <>
-      <PageHead eyebrow="Product" title="A test caller, a room and a scorer.">
-        VATS doesn’t host agents. It connects to the platforms yours already run on, puts two of them in a room it controls and measures what happens.
+      <PageHead eyebrow="Product" title="A test caller, a phone line and a scorer.">
+        VATS doesn’t host agents. It connects to the platforms yours already run on, puts two of them on a line it controls and measures what happens.
       </PageHead>
 
       <Section title="What you set up" intro={<>Agents can be on Vapi or behind your own WebSocket today. Bolna is in beta, and more platforms are on the way: see <Link href="/integrations" className="text-primary hover:underline">integrations</Link> for each one’s status.</>}>
@@ -82,7 +82,7 @@ export default function Product() {
         </dl>
       </Section>
 
-      <Section title="One room per run" intro="VATS starts a session on each agent’s platform through its API. If the platform can join LiveKit itself, it does; otherwise VATS bridges its audio stream into the room. No phone numbers, no SIP.">
+      <Section title="Two agents, one line" intro="VATS starts a session on each agent’s platform through its API and passes each side’s audio straight to the other at real-time speed, like a phone line, with no extra hop in between. A LiveKit room on your server carries a copy of the call so you can listen in. No phone numbers, no SIP.">
         <Architecture />
         <ol className="mt-12 grid border md:grid-cols-4 rounded-[10px] overflow-hidden">
           {lifecycle.map(([t, d]) => (

@@ -37,7 +37,7 @@ const compare = [
 const steps = [
   ['Connect', 'Add a platform key. VATS lists the agents already on that account.'],
   ['Brief', 'Create a tester character on your own platform account, or describe the caller and let AI draft it. Pick it with a suite and a scoring sheet. The tester gets every case at call time and never says it’s a test.'],
-  ['Converse', 'Both agents meet in a fresh room and talk. You can listen in live.'],
+  ['Converse', 'VATS connects the two agents like a phone line and they talk. You can listen in live.'],
   ['Score', 'Measured criteria come from the audio, judged ones from your LLM. One report per run, with a summary of what to improve.'],
 ];
 
@@ -165,8 +165,8 @@ export default function Home() {
       {/* how it works: diagram + verbs */}
       <section className="border-t">
         <div className="mx-auto max-w-7xl px-6 py-24">
-          <h2 className="text-3xl font-light md:text-4xl">Two agents, one room, one score.</h2>
-          <p className="mt-4 max-w-[60ch] text-muted-foreground">Your agents never move. VATS opens a session on each platform and brings both into a room it controls. Select any part of the system, or play a run.</p>
+          <h2 className="text-3xl font-light md:text-4xl">Two agents, one line, one score.</h2>
+          <p className="mt-4 max-w-[60ch] text-muted-foreground">Your agents never move. VATS opens a session on each platform and connects the two itself, so it hears every word each one sends. Select any part of the system, or play a run.</p>
           <div className="mt-12"><SystemMap /></div>
           <ol className="mt-12 grid gap-10 md:grid-cols-2 lg:grid-cols-4">
             {steps.map(([t, d]) => (
@@ -238,7 +238,7 @@ export default function Home() {
             </div>
             <div className="bg-primary p-8 text-white md:col-span-2">
               <h3 className="text-xl">Listen live, or talk</h3>
-              <p className="mt-3 text-sm text-white/85">Join any running room, listen-only. Or talk to any agent yourself from the browser.</p>
+              <p className="mt-3 text-sm text-white/85">Listen to any running call. Or talk to any agent yourself from the browser.</p>
             </div>
             <div className="bg-background p-8 md:col-span-2">
               <h3 className="text-xl">Compare versions</h3>

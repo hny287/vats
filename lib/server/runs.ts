@@ -34,7 +34,8 @@ async function checkCap() {
 
 export async function queueRun(input: { tester: string; target: string; suite: string; sheet: string; batchId?: string; brief?: BriefMode;
   /** Longest call in minutes; unset = Settings → Run defaults. */ maxMinutes?: number;
-  /** Test only this case (one call per case). */ caseKey?: string }): Promise<string> {
+  /** Test only this case (one call per case). */ caseKey?: string;
+  /** Phone-line audio for the sides on a platform that supports it. */ phoneLine?: boolean }): Promise<string> {
   if (!input.batchId) await checkCap(); // a batch checks once, before any of its runs
   const [t, g, s, h] = await Promise.all([
     db.selectFrom('agents').select(['id', 'role', 'reachable']).where('id', '=', String(input.tester ?? '')).executeTakeFirst(),
@@ -50,13 +51,13 @@ export async function queueRun(input: { tester: string; target: string; suite: s
   const split = input.caseKey !== undefined, cases = split ? allCases.filter((c) => c.key === input.caseKey) : allCases;
   if (split && !cases.length) throw new Error(`Case ${input.caseKey} is no longer in the suite.`);
   const maxMinutes = input.maxMinutes === undefined ? undefined : clampInt(input.maxMinutes, 1, MAX_MINUTES, 20);
-  const r = await db.insertInto('runs').values({ tester_id: t.id, target_id: g.id, suite_id: s.id, sheet_id: h.id, batch_id: input.batchId ?? null, target_version: g.version, status: 'queued', snapshot: json({ cases, criteria: crit, at: now(), ...(split ? { split: true } : {}), ...(maxMinutes ? { maxMinutes } : {}), brief: briefMode(input.brief), targetBrief: targetBrief(briefMode(input.brief), { name: g.name, platform: g.platform, config: (g.config ?? {}) as Record<string, unknown> })}) }).returning('id').executeTakeFirstOrThrow();
+  const r = await db.insertInto('runs').values({ tester_id: t.id, target_id: g.id, suite_id: s.id, sheet_id: h.id, batch_id: input.batchId ?? null, target_version: g.version, status: 'queued', snapshot: json({ cases, criteria: crit, at: now(), ...(split ? { split: true } : {}), ...(maxMinutes ? { maxMinutes } : {}), ...(input.phoneLine === true ? { phoneLine: true } : {}), brief: briefMode(input.brief), targetBrief: targetBrief(briefMode(input.brief), { name: g.name, platform: g.platform, config: (g.config ?? {}) as Record<string, unknown> })}) }).returning('id').executeTakeFirstOrThrow();
   await db.updateTable('runs').set({ room: sql`'run-' || id` }).where('id', '=', r.id).execute();
   return r.id;
 }
 
 /** A batch: one tester, suite and sheet against several targets, each pair `repeat` times, `concurrency` at once. `perCase`: a call for every case. */
-export async function queueBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: BriefMode; perCase?: boolean; maxMinutes?: number }) {
+export async function queueBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: BriefMode; perCase?: boolean; maxMinutes?: number; phoneLine?: boolean }) {
   const targets = (Array.isArray(input.targets) ? input.targets : []).map(String).filter(Boolean).slice(0, 20);
   if (!targets.length) throw new Error('Pick at least one target.');
   await checkCap();
@@ -67,6 +68,6 @@ export async function queueBatch(input: { name: string; tester: string; suite: s
   if (!keys.length) throw new Error('This suite has no cases yet.');
   const b = await db.insertInto('batches').values({ name, tester_id: String(input.tester), suite_id: String(input.suite), sheet_id: String(input.sheet), repeat, concurrency }).returning('id').executeTakeFirstOrThrow();
   const ids: string[] = [];
-  for (const target of targets) for (let i = 0; i < repeat; i++) for (const caseKey of keys) ids.push(await queueRun({ tester: input.tester, target, suite: input.suite, sheet: input.sheet, batchId: b.id, brief: input.brief, maxMinutes: input.maxMinutes, caseKey }));
+  for (const target of targets) for (let i = 0; i < repeat; i++) for (const caseKey of keys) ids.push(await queueRun({ tester: input.tester, target, suite: input.suite, sheet: input.sheet, batchId: b.id, brief: input.brief, maxMinutes: input.maxMinutes, caseKey, phoneLine: input.phoneLine }));
   return { id: b.id, runs: ids.length };
 }

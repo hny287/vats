@@ -7,6 +7,7 @@ import { db } from '@/lib/server/db';
 import { executeRun, rescoreRun } from './execute';
 import { applyRetention } from './retention';
 import { recordCost } from './cost';
+import { recordPlatformTimings } from './timings';
 import { fireDueSchedules } from './scheduler';
 import { judgeFromConfig } from './judge';
 import { checkAlerts, queueReviews } from './alerts';
@@ -116,6 +117,9 @@ async function tick() {
         const [alerts, reviews] = [await checkAlerts(id), await queueReviews(id)];
         if (alerts.length || reviews) console.log(`[run ${id.slice(0, 8)}] ${alerts.length} alert(s), ${reviews} judgment(s) sent for review`);
         await announce(id, alerts).catch((e) => console.error('notify failed', e));
+        // The platforms' own timing (shown beside ours), before the summary, which uses it. Up to a minute: Vapi can take
+        // 20 s or more to finalise one side's timing, and a summary without the target's would misread the tester's.
+        await recordPlatformTimings(id, { attempts: 12, waitMs: 5000 }).catch((e) => console.error('platform timings failed', e));
         await writeSummary(id).then((s) => s && console.log(`[run ${id.slice(0, 8)}] summary written (${s.inTok} + ${s.outTok} tokens)`)).catch((e) => console.error(`[run ${id.slice(0, 8)}] summary failed:`, (e as Error).message));
         // Cost last: platforms finalise it shortly after the call ends, so this may wait a little. Never blocks a run.
         void recordCost(id).then((c) => c && console.log(`[run ${id.slice(0, 8)}] cost $${c.total.toFixed(4)}${c.complete ? '' : ' (some parts have no price)'}`)).catch((e) => console.error('cost failed', e));
@@ -150,6 +154,7 @@ async function rescores() {
     const newer = r ? await db.selectFrom('runs').select('id').where('target_id', '=', r.target_id).where('created_at', '>', r.created_at as never).where(sql<boolean>`snapshot->>'split' is null`).executeTakeFirst() : null;
     if (r && !newer) await announce(req.run_id, await checkAlerts(req.run_id)).catch(() => {});
     await db.updateTable('run_rescores').set({ status: 'done', new_score: score, finished_at: new Date().toISOString() }).where('id', '=', req.id).execute();
+    await recordPlatformTimings(req.run_id, { attempts: 1 }).catch(() => {}); // the rescore rewrote metrics; the summary uses them
     await writeSummary(req.run_id).catch((e) => console.error(`[run ${req.run_id.slice(0, 8)}] summary failed:`, (e as Error).message));
     void recordCost(req.run_id, { attempts: 1 }).catch(() => {});
     console.log(`[run ${req.run_id.slice(0, 8)}] rescored: ${prev ?? '—'} → ${score ?? '—'}`);

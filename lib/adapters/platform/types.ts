@@ -40,6 +40,17 @@ export type OpenSessionInput = {
   markers?: { url: string; token: string };
   /** Tester only: the target opens with a greeting, so the tester must wait and answer it instead of speaking first. */
   waitForGreeting?: boolean;
+  /** Phone-line audio: 8 kHz mu-law between VATS and the platform, like a phone call (platforms in PHONE_LINE_PLATFORMS). */
+  phoneLine?: boolean;
+};
+
+/** A platform's own timing for one session, as it reports it (ms). Shown beside VATS's measurements as a cross-check. */
+export type PlatformTimings = {
+  /** Averages over the agent's turns: hearing, deciding the caller finished, model, voice, and their total. */
+  avg: { transcriber: number | null; endpointing: number | null; model: number | null; voice: number | null; total: number | null };
+  turns: { transcriber: number | null; endpointing: number | null; model: number | null; voice: number | null; total: number | null }[];
+  /** Network delay between the platform and VATS's connection, each way, when the platform reports it. */
+  network: { toPlatform: number | null; fromPlatform: number | null };
 };
 
 export interface PlatformAdapter {
@@ -61,6 +72,8 @@ export interface PlatformAdapter {
   fetchTranscript?(creds: Creds, remoteSessionId: string): Promise<TranscriptLine[] | null>;
   /** What the platform charged for this session, in US dollars; null while it is not final yet. */
   callCost?(creds: Creds, remoteSessionId: string): Promise<number | null>;
+  /** The platform's own per-turn timing for a finished session; null while it is not final yet. */
+  timings?(creds: Creds, remoteSessionId: string): Promise<PlatformTimings | null>;
 }
 
 export class PlatformError extends Error {

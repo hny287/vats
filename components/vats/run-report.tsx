@@ -182,6 +182,63 @@ function Pips({ x }: { x: { scored: boolean; level: number | null; maxLevel: num
 }
 
 /** One player for the call: the stereo mix, or either side's own track. */
+/** The platforms' own timing (Vapi today) beside what VATS measured in the room, per side: a cross-check on latency. */
+type PT = { platform: string; avg: Record<'transcriber' | 'endpointing' | 'model' | 'voice' | 'total', number | null>; turns: unknown[]; network: { toPlatform: number | null; fromPlatform: number | null } };
+function PlatformTimings({ timings, turns, names }: { timings?: Record<string, PT>; turns: RunDetail['turns']; names: Record<'tester' | 'target', string> }) {
+  if (!timings || !Object.keys(timings).length) return null;
+  const s = (ms: number | null | undefined) => (typeof ms === 'number' ? `${(ms / 1000).toFixed(2)} s` : '—');
+  // VATS's measured response time for a side: only turns that answer the other side (a pause mid-answer is not a response).
+  const measured = (side: 'tester' | 'target') => {
+    const gaps = turns.flatMap((x, i) => (i > 0 && x.side === side && turns[i - 1].side !== side && x.start >= turns[i - 1].end ? [x.start - turns[i - 1].end] : [])).sort((a, b) => a - b);
+    return gaps.length ? gaps[Math.floor(gaps.length / 2)] : null;
+  };
+  const sides = (['target', 'tester'] as const).filter((x) => timings[x]);
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-0.5"><h3 className="text-sm font-medium">Platform&apos;s own timing</h3><p className="text-xs text-muted-foreground">What each agent&apos;s platform reports for its own turns, beside what VATS measured in the room. The platform starts its clock when it decides the caller has finished; VATS measures the silence a listener hears, so VATS&apos;s number is usually higher.</p></div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {sides.map((side) => { const p = timings[side]; return (
+          <div key={side} className="grid gap-3 border p-4 text-sm">
+            <div className="flex flex-wrap items-baseline justify-between gap-2"><span className="font-medium">{names[side]}</span><span className="text-xs text-muted-foreground capitalize">{side} · {p.platform}</span></div>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-2">
+              <div><dt className="text-xs text-muted-foreground">{p.platform === 'vapi' ? 'Vapi' : p.platform} says, per turn</dt><dd className="text-lg font-medium tabular-nums">{s(p.avg.total)}</dd></div>
+              <div><dt className="text-xs text-muted-foreground">VATS measured, median response</dt><dd className="text-lg font-medium tabular-nums">{s(measured(side))}</dd></div>
+            </dl>
+            <dl className="grid grid-cols-2 gap-x-4 gap-y-1 text-xs sm:grid-cols-4">
+              {([['Hearing', p.avg.transcriber], ['Deciding you finished', p.avg.endpointing], ['Model', p.avg.model], ['Voice', p.avg.voice]] as const).map(([k, v]) => <div key={k}><dt className="text-muted-foreground">{k}</dt><dd className="tabular-nums">{s(v)}</dd></div>)}
+            </dl>
+            {(p.network.toPlatform !== null || p.network.fromPlatform !== null) && <p className="text-xs text-muted-foreground">Network between {p.platform === 'vapi' ? 'Vapi' : p.platform} and VATS: {s(p.network.toPlatform)} in, {s(p.network.fromPlatform)} out · {p.turns.length} turns</p>}
+          </div>
+        ); })}
+      </div>
+    </div>
+  );
+}
+
+/** How the two sides took turns: pauses inside an answer, cut-ins, restarted sentences (worker/measure.ts turnTaking). */
+type TT = { tester: { pauses: number; pauseMedianMs: number | null; cutIns: number; restarts: number }; target: { pauses: number; pauseMedianMs: number | null; cutIns: number; restarts: number }; cutIns: { by: 'tester' | 'target'; over: string; at: number; kind: string; text: string }[]; restarts: { side: 'tester' | 'target'; at: number; text: string }[] };
+function TurnTaking({ tt, names }: { tt?: TT; names: Record<'tester' | 'target', string> }) {
+  if (!tt) return null;
+  const at = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+  const moments = [...tt.cutIns.map((c) => ({ at: c.at, what: `${names[c.by]} cut in ${c.kind === 'over' ? 'over' : 'during a pause'}`, text: c.text })), ...tt.restarts.map((r) => ({ at: r.at, what: `${names[r.side]} restarted`, text: r.text }))].sort((a, b) => a.at - b.at);
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-0.5"><h3 className="text-sm font-medium">Turn-taking</h3><p className="text-xs text-muted-foreground">Pauses inside an answer (0.8 s or more), cut-ins and restarted sentences. The tester is part of the test: its cut-ins are not the agent&apos;s fault.</p></div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {(['target', 'tester'] as const).map((side) => (
+          <dl key={side} className="grid grid-cols-3 gap-2 border p-4 text-sm">
+            <div className="col-span-3 font-medium">{names[side]}</div>
+            <div><dt className="text-xs text-muted-foreground">Paused mid-answer</dt><dd className="tabular-nums">{tt[side].pauses}{tt[side].pauseMedianMs ? ` · ${(tt[side].pauseMedianMs! / 1000).toFixed(1)} s` : ''}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Cut in</dt><dd className="tabular-nums">{tt[side].cutIns}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Restarted</dt><dd className="tabular-nums">{tt[side].restarts}</dd></div>
+          </dl>
+        ))}
+      </div>
+      {moments.length > 0 && <ul className="grid gap-1 text-xs">{moments.slice(0, 12).map((x, i) => <li key={i} className="grid grid-cols-[44px_minmax(0,1fr)] gap-2"><span className="font-mono text-muted-foreground">{at(x.at)}</span><span><span className="font-medium">{x.what}</span>{x.text && x.text !== '(no transcript)' ? `: “${x.text}”` : ''}</span></li>)}</ul>}
+    </div>
+  );
+}
+
 function CallAudio({ runId, hasCall, sessions, sides, names, segments }: { runId: string; hasCall: boolean; sessions: RunDetail['sessions']; sides: Record<string, Record<string, number | null>>; names: Record<'tester' | 'target', string>; segments: RunDetail['segments'] }) {
   const options = [...(hasCall ? [['call', 'Whole call']] : []), ...(['tester', 'target'] as const).filter((x) => sessions.find((q) => q.side === x)?.hasRecording).map((x) => [x, names[x]])] as [string, string][];
   const [src, setSrc] = useState(options[0]?.[0] ?? 'call');
@@ -441,6 +498,8 @@ export function RunReport({ run, d, rescores = [], brief }: { run: HistRun; d: R
               <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className={cn('text-lg font-medium tabular-nums', bad && 'text-destructive')}>{v}</dd></div>
             ))}
           </dl>
+          <TurnTaking tt={m.turnTaking as TT | undefined} names={{ tester: t.name, target: g.name }} />
+          <PlatformTimings timings={m.platformTimings as Record<string, PT> | undefined} turns={d.turns} names={{ tester: t.name, target: g.name }} />
           <CallAudio runId={run.id} hasCall={!!d.hasCall} sessions={d.sessions} sides={sides} names={{ tester: t.name, target: g.name }} segments={d.segments} />
         </CardContent>
       </Card>

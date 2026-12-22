@@ -35,7 +35,13 @@ A tester agent calls yours, works through your test cases out loud, and VATS sco
 
 ## What's new
 
-**v0.2.0** (December 2026)
+**v0.3.0** (December 2026)
+
+- **Two agents, one line.** VATS connects the agents directly, like a phone line, instead of through a LiveKit room: faster turns, full 16 kHz audio, and latency measured within about 30–80 ms.
+- **Reports that explain.** Vapi's own per-reply timing beside VATS's measurement, a turn-taking panel (pauses, cut-ins, restarts), and a summary that says which side caused a problem.
+- **Phone-line audio** (8 kHz, Vapi for now), smarter testers on Vapi, and fixes for crackling audio and inflated latency.
+
+**v0.2.0**
 
 - **One call per case.** Run the suite as one call, or give every case its own call, several at once, with calls at once, max minutes per call and repeats set before it starts. Results come together in a batch with the average score.
 - **Reliable parallel calls.** Calls no longer fail when several run at once, and a call the platform refuses for being at its limit waits and retries.
@@ -56,7 +62,7 @@ Text evals can't hear what breaks a voice call: slow answers, talking over the c
 
 <img src=".github/assets/home.png" alt="An example run: tester and agent waveforms with case markers, gaps and a talk-over" width="100%">
 
-VATS puts a **tester agent** (a caller with a persona) and **your agent** in the same room, has them work through your test cases out loud, and scores every call on latency, speech and behaviour.
+VATS puts a **tester agent** (a caller with a persona) and **your agent** on a call with each other, has them work through your test cases out loud, and scores every call on latency, speech and behaviour.
 
 ```
 tester platform ⇄ session ⇄ bridge "tester" ┐
@@ -66,7 +72,7 @@ target platform ⇄ session ⇄ bridge "target" ┘                             
 
 1. **Connect:** add a platform key. VATS lists the agents already on that account.
 2. **Brief:** pick or create a tester character, a test suite and a scoring sheet. The tester gets every case at call time.
-3. **Converse:** both agents meet in a fresh room and talk. Listen in live if you like.
+3. **Converse:** VATS connects the two agents like a phone line and they talk. Listen in live if you like.
 4. **Score:** measured criteria come from the audio, judged ones from your LLM. One report per run, with a summary of what to improve.
 
 <img src=".github/assets/system-map.png" alt="System map: Caddy, web app, worker, Postgres, LiveKit and recordings on your server; voice platforms, AI models, notifications and S3 outside" width="100%">
@@ -75,15 +81,16 @@ target platform ⇄ session ⇄ bridge "target" ┘                             
 
 <img src=".github/assets/report.png" alt="Example report: weighted criteria with rubric levels and the judge's evidence" width="100%">
 
-- **One room per run.** VATS creates a LiveKit room (`run-<id>`) on its own server, opens a session on each agent's platform through its API and bridges both into the room. Runs share nothing, so they can run concurrently. Settings → Room server → "Rooms at the same time" (default 10) caps how many rooms are open at once; runs and Talk sessions wait for a free room.
-- **Measured from the audio.** Each side is recorded on its own track. Voice activity detection (Silero or energy) gives turn latency (p50, p90, max), talk-overs, long silences, barge-in yield and time to first word. Only the target's silences count (slow to answer or pausing mid-turn), not the tester's thinking time. No diarisation needed.
+- **Two agents, one line.** VATS opens a session on each agent's platform through its API and connects the two itself: each side's audio goes to the other at real-time speed, like a phone line, with no extra hop. A LiveKit room (`run-<id>`) on your server carries each call for Listen live. Runs share nothing, so they can run concurrently. Settings → Room server → "Rooms at the same time" (default 10) caps how many rooms are open at once; runs and Talk sessions wait for a free room.
+- **Measured from the audio.** Each side is recorded on its own track, as the other agent heard it. Voice activity detection (Silero or energy) gives turn latency (p50, p90, max), talk-overs, long silences, barge-in yield and time to first word. Only the target's silences count (slow to answer or pausing mid-turn), not the tester's thinking time. No diarisation needed. Latency is measured within about 30–80 ms of the agents' true reply times; on Vapi the report shows Vapi's own per-reply timing beside it (hearing, end of turn, model, voice).
+- **Turn-taking.** For each side: pauses inside its own answer, cut-ins (over the other side or into its pauses) and restarted sentences, each with its time and words.
 - **A whole suite in one call.** The tester is briefed with every test case at call time and marks each one with `start_case` / `end_case` tool calls (silent on Vapi). It keeps the call open until every case is covered and leaves agreeing or confirming for last. If a tester can't call tools, an LLM splits the transcript into cases afterwards. The tester never says it is a test, on purpose: that would change the target's behaviour and defeat prompt-injection cases.
 - **One call per case.** Run test → Call setup: run the suite as one call, or give every case its own call and room, several at once. Set calls at once, max minutes per call and repeats before it starts; the page shows which limit holds calls back. The calls are grouped in a batch with one row per case, the average score, Stop all calls and one notification, and they stay out of regression alerts.
 - **Incomplete runs.** If the call ends before every case is reached, the missing cases score 0 ("Not reached") and the run shows "Incomplete · N of M cases".
 - **Tester brief.** Per run, choose what the tester is told about the target: nothing, its opening line and role (default), or its full configuration (adds the target's own instructions, which weakens policy and prompt-leak cases). The choice is frozen with the run and shown in the report's Meta tab.
 - **Scoring sheets with rubrics.** Every criterion is measured or judged, scoped per turn, case or call, weighted, and has a rubric, measured ones included. The weighted result is a score out of 100.
 - **LLM judge.** A Mastra agent on the model you choose picks a rubric level per criterion, quotes evidence and gives a confidence. It can answer "not tested" when a case doesn't exercise a criterion; that criterion is left out of the score. Judgements below the review threshold (Settings → Scoring, default 60%) go to a review queue; overrides re-score the run with the reviewer's note. Rescoring keeps the run's status and times and is logged in the report's Meta tab.
-- **Run summary.** Each report opens with an AI-written summary: an overview, a criteria table, what went well and wrong, and improvements for the agent with priority and the cases they come from. It is rewritten after each run and rescore, and can be regenerated.
+- **Run summary.** Each report opens with an AI-written summary: an overview, a criteria table, what went well and wrong (and which side caused it), and improvements for the agent with priority and the cases they come from, based on the measurements, the turn-taking facts and the platform's own timing. It is rewritten after each run and rescore, and can be regenerated.
 - **Cost.** Each run shows platform charges taken from the platform's API (Vapi, Bolna, Retell) plus judge and summary tokens, priced at your rates (Settings → Cost) or list prices. A monthly spending cap refuses new runs, batches and scheduled runs once it is reached.
 - **Talk.** Every agent page has "Talk to this agent": the agent joins its own room (`talk-<id>`) and your browser joins as the caller, with a live transcript. Stop any time or after 10 minutes. Talk sessions are recorded and count toward the room limit.
 - **Batches and schedules.** Run a suite against several targets, repeat it, and limit how many run at once. Schedules run hourly, daily or weekly in the workspace time zone.

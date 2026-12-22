@@ -34,16 +34,43 @@ async function token(room: string, identity: string, publish: boolean) {
   return t.toJwt();
 }
 
+/**
+ * Publishes one side's audio into a joined room. A short send queue (100 ms, not LiveKit's 1 s default) and a capped
+ * backlog: a platform sending speech faster than real time otherwise queued up to a second, and every later word
+ * reached the room that much late (measured: 0.43–0.85 s after a 2 s burst, under 0.1 s with this).
+ */
+async function publisher(room: Room, identity: string) {
+  const source = new AudioSource(RATE, 1, 100);
+  await room.localParticipant!.publishTrack(LocalAudioTrack.createAudioTrack(identity, source), new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
+  let chain = Promise.resolve(), pending = 0;
+  return {
+    // captureFrame is async; chain it so frames keep their order. Past ~0.5 s of backlog, new frames are dropped.
+    push(f: Int16Array) {
+      if (pending > 25) return;
+      pending++;
+      chain = chain.then(() => source.captureFrame(new AudioFrame(f, RATE, 1, FRAME))).catch(() => {}).finally(() => { pending--; });
+    },
+  };
+}
+
+/**
+ * Publishes a side's audio into the room for listening only (the direct path: the agents hear each other through
+ * VATS, and the room carries a copy for Listen live).
+ */
+export async function publishCopy(roomName: string, identity: 'tester' | 'target') {
+  const room = new Room();
+  await room.connect(env().url, await token(roomName, identity, true), { autoSubscribe: false, dynacast: false });
+  const pub = await publisher(room, identity);
+  return { push: pub.push, close: async () => { await room.disconnect(); } };
+}
+
 /** Puts a platform session into the room as participant `identity`, carrying audio both ways. */
 export async function bridge(roomName: string, identity: 'tester' | 'target', session: Session) {
   const room = new Room();
   await room.connect(env().url, await token(roomName, identity, true), { autoSubscribe: true, dynacast: false });
-  const source = new AudioSource(RATE, 1);
-  const track = LocalAudioTrack.createAudioTrack(identity, source);
-  await room.localParticipant!.publishTrack(track, new TrackPublishOptions({ source: TrackSource.SOURCE_MICROPHONE }));
-  // Platform → room. captureFrame is async; chain it so frames keep their order.
-  let chain = Promise.resolve();
-  session.onAudio((f) => { chain = chain.then(() => source.captureFrame(new AudioFrame(f, RATE, 1, FRAME))).catch(() => {}); });
+  const pub = await publisher(room, identity);
+  // Platform → room.
+  session.onAudio(pub.push);
   // Room → platform: only the other agent, never the observer.
   const other = identity === 'tester' ? 'target' : 'tester';
   room.on(RoomEvent.TrackSubscribed, async (t: RemoteTrack, _p: unknown, p: RemoteParticipant) => {

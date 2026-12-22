@@ -23,6 +23,7 @@ export default function Runs() {
         ['Calls at once', 'How many of the run’s calls go at the same time (up to 32). Shown with one call per case, or when a call is repeated.'],
         ['Max minutes per call', 'The longest one call may last (1 to 120). Defaults to 5 with one call per case, and to Longest session (Settings → Run defaults) with one call.'],
         ['Repeat', 'Run each case (or the whole call) up to 5 times, to see how stable a score is.'],
+        ['Audio', 'Normal (16 kHz), or Phone line: 8 kHz telephone audio (G.711 μ-law) between VATS and the agent’s platform, so the agent hears and speaks as on a phone call. Vapi only for now; agents on other platforms stay at 16 kHz. Recordings carry the phone sound, because that is what the agents heard.'],
       ]} />
       <P>Before you start, the page says how many calls there will be, how many can run at a time and which limit holds the rest back: the workspace’s runs at the same time or the room server’s rooms at the same time. Calls start one after another, a second or two apart, then run side by side.</P>
       <P>Each call opens a session on the tester’s platform and one on the target’s, so with both agents on the same platform a call uses two of its concurrent calls. If the platform says it is at its limit, the call goes back in the queue and tries again every 20 seconds, for up to 10 minutes, and the batch page says it is waiting. Keeping Calls at once within your plan’s limit avoids the wait.</P>
@@ -39,7 +40,7 @@ export default function Runs() {
         [<C key="q">queued</C>, 'Inserted by the UI or API with its inputs frozen: the cases, the criteria and the tester brief are copied into the run, so later edits to the suite, sheet or target don’t change it. Waits for a free worker slot and a free room.'],
         [<C key="p">preparing</C>, 'Claimed by the worker; room being created.'],
         [<C key="c">connecting</C>, 'Opening the platform sessions. The target goes first, so it is listening when the tester arrives. A session that fails to start is retried once after 3 seconds (Settings → Run defaults → Retry a failed start).'],
-        [<C key="l">live</C>, 'Both sides are in the room and talking. Recording and speech detection are running.'],
+        [<C key="l">live</C>, 'Both sides are connected and talking. Recording and speech detection are running.'],
         [<C key="o">collecting</C>, 'The call ended; recordings, speech events and transcripts are being gathered.'],
         [<C key="s">scoring</C>, 'Turns, case segments and metrics are computed and the judge scores each criterion.'],
         [<C key="d">done</C>, 'Report ready.'],
@@ -88,7 +89,7 @@ After the last case, say goodbye and end the session.
       <H2>Case segments</H2>
       <P>Each case’s stretch of the call comes from, in order of preference:</P>
       <UL items={[
-        <><strong>Markers:</strong> <C>start_case</C> / <C>end_case</C> times on the room clock.</>,
+        <><strong>Markers:</strong> <C>start_case</C> / <C>end_case</C> times on the call clock.</>,
         <><strong>The AI splitter:</strong> if no markers arrived at all and an LLM is configured, it reads the turns and returns each case’s first and last turn.</>,
         <><strong>Even split:</strong> with no markers and no LLM, tester turns are divided evenly across the cases.</>,
       ]} />

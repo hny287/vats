@@ -48,6 +48,12 @@ export default function Testers() {
         'To keep the call open until every case is covered, and to leave agreeing or confirming for last, because many agents hang up once the caller agrees.',
         <>To call <C>start_case</C> before each case and <C>end_case</C> after it.</>,
       ]} />
+      <H2>How the tester takes turns</H2>
+      <UL items={[
+        'On Vapi, the tester uses smart endpointing: it judges whether the other side’s sentence sounds finished, as a person would, instead of taking any short pause as its turn. Without it, an impatient tester kept cutting into an agent’s pauses mid-answer.',
+        <>On Vapi, the case markers are non-blocking: the tester sends <C>start_case</C> / <C>end_case</C> and keeps talking, instead of waiting for VATS’s reply (which added half a second or more of silence at every case change).</>,
+        'These are set for each call only; the tester stored on your platform account is not changed.',
+      ]} />
       <P>Each run also chooses how much the tester knows about the target:</P>
       <Table head={['Option', 'The tester gets']} rows={[
         ['Nothing', 'Only the test cases.'],

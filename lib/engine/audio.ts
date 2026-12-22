@@ -64,7 +64,8 @@ export class WavWriter {
   constructor(private path: string) { this.fd = openSync(path, 'w'); writeSync(this.fd, wavHeader(0)); }
   push(frame: Int16Array, atSample?: number) {
     if (this.fd === null) return;
-    if (atSample !== undefined && atSample > this.length) { writeSync(this.fd, Buffer.alloc((atSample - this.length) * 2)); this.length = atSample; }
+    // Pad only real gaps. Under 40 ms is timing jitter: padding it inserts a few ms of silence mid-word, heard as crackle.
+    if (atSample !== undefined && atSample - this.length > RATE * 0.04) { writeSync(this.fd, Buffer.alloc((atSample - this.length) * 2)); this.length = atSample; }
     writeSync(this.fd, Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength)); this.length += frame.length;
     if (this.length - this.lastHeader >= RATE * 5) this.header();
   }
@@ -87,3 +88,44 @@ export function* frames(samples: Int16Array, size = FRAME) {
   }
 }
 
+
+/* Phone line: G.711 mu-law at 8 kHz, the telephone format. The rest of the engine stays at 16 kHz. */
+
+/** G.711 mu-law byte to a 16-bit sample. */
+export const MULAW = Int16Array.from({ length: 256 }, (_, b) => {
+  const u = ~b & 0xff, t = (((u & 0x0f) << 3) + 0x84) << ((u & 0x70) >> 4);
+  return u & 0x80 ? 0x84 - t : t - 0x84;
+});
+/** A 16-bit sample to a G.711 mu-law byte. */
+export function toMulaw(sample: number) {
+  const sign = sample < 0 ? 0x80 : 0;
+  const s = Math.min(32635, Math.abs(sample)) + 0x84;
+  let e = 7;
+  while (e > 0 && !(s & (0x4000 >> (7 - e)))) e--;
+  return ~(sign | (e << 4) | ((s >> (e + 3)) & 0x0f)) & 0xff;
+}
+
+/**
+ * One direction-pair of a phone line, with its filter state kept across frames (create one per session).
+ * toPhone: 16 kHz PCM → low-pass at 3.4 kHz → 8 kHz → mu-law bytes. fromPhone: mu-law bytes → PCM → 16 kHz.
+ */
+export function phoneLine() {
+  // Two cascaded biquad low-passes (Butterworth, 3.4 kHz at 16 kHz): nothing above the phone band folds back on downsampling.
+  const w = (2 * Math.PI * 3400) / RATE, al = Math.sin(w) / (2 * Math.SQRT1_2), c = Math.cos(w), a0 = 1 + al;
+  const [b0, b1, b2, a1, a2] = [(1 - c) / 2 / a0, (1 - c) / a0, (1 - c) / 2 / a0, (-2 * c) / a0, (1 - al) / a0];
+  const st = [[0, 0, 0, 0], [0, 0, 0, 0]];
+  const lp = (x: number) => { for (const s of st) { const y = b0 * x + b1 * s[0] + b2 * s[1] - a1 * s[2] - a2 * s[3]; s[1] = s[0]; s[0] = x; s[3] = s[2]; s[2] = y; x = y; } return x; };
+  let last = 0; // previous 8 kHz sample, so upsampling stays continuous across messages
+  return {
+    toPhone(frame: Int16Array): Buffer {
+      const out = Buffer.alloc(frame.length >> 1);
+      for (let i = 0; i < frame.length; i++) { const y = lp(frame[i]); if (i & 1) out[i >> 1] = toMulaw(Math.round(y)); }
+      return out;
+    },
+    fromPhone(bytes: Uint8Array): Int16Array {
+      const out = new Int16Array(bytes.length * 2);
+      for (let i = 0; i < bytes.length; i++) { const v = MULAW[bytes[i]]; out[2 * i] = (last + v) >> 1; out[2 * i + 1] = v; last = v; }
+      return out;
+    },
+  };
+}

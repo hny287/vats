@@ -11,7 +11,7 @@ const outbound: [string, string][] = [
 ];
 
 const items: [string, string][] = [
-  ['Self-hosted', 'VATS runs on your server, with its own database and its own LiveKit room server. Recordings stay on your disk or your S3 bucket.'],
+  ['Self-hosted', 'VATS runs on your server, with its own database and its own LiveKit server. The audio between the agents goes through your server only. Recordings stay on your disk or your S3 bucket.'],
   ['Passwords', 'Hashed with Argon2id. The first account becomes the admin; nobody else can sign up on their own. Admins add people.'],
   ['Sessions', 'Handled by Better Auth. You set how long a session lasts, and people can sign out any device. Repeated failed sign-ins lock the account for a while.'],
   ['Two-factor', 'An authenticator app with backup codes. Admins can require it for everyone.'],

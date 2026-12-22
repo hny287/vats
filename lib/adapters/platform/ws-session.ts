@@ -25,6 +25,8 @@ export function wsSession(o: {
   bye?: unknown;
   /** How our outgoing audio is framed on the wire; raw binary PCM by default. */
   encodeOut?: (frame: Int16Array) => string | Buffer;
+  /** Incoming binary audio in another format (e.g. phone-line mu-law), turned into 16 kHz PCM16 bytes. */
+  decodeIn?: (data: Buffer) => Buffer;
   /** Resolve only once a message passes this (e.g. the platform's "session created", which carries its id). */
   ready?: (msg: Record<string, unknown>) => boolean;
   onJson?: (msg: Record<string, unknown>, emit: Emit) => void;
@@ -32,12 +34,16 @@ export function wsSession(o: {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(o.url, { headers: o.headers });
     const audioCbs: ((f: Int16Array) => void)[] = [], textCbs: ((l: TranscriptLine) => void)[] = [];
-    let carry = new Int16Array(0);
+    let carry = new Int16Array(0), odd: Buffer | null = null;
     let finish!: (r: { reason: string }) => void;
     const ended = new Promise<{ reason: string }>((r) => (finish = r));
     let session: Session | null = null, remoteId = o.remoteSessionId;
     const bye = o.bye === undefined ? { type: 'end', reason: 'run ended' } : o.bye;
-    const pushPcm = (b: Buffer) => {
+    const pushPcm = (chunk: Buffer) => {
+      // A message can end halfway through a sample: keep that byte for the next one. Dropping it would read every
+      // later sample from the wrong byte, which sounds like loud crackling.
+      const b = odd ? Buffer.concat([odd, chunk]) : chunk;
+      odd = b.length % 2 ? Buffer.from(b.subarray(b.length - 1)) : null;
       const pcm = new Int16Array(b.buffer.slice(b.byteOffset, b.byteOffset + (b.length - (b.length % 2))));
       const all = new Int16Array(carry.length + pcm.length); all.set(carry); all.set(pcm, carry.length);
       let i = 0;
@@ -70,7 +76,7 @@ export function wsSession(o: {
       if (!o.ready) open();
     });
     ws.on('message', (data, isBinary) => {
-      if (isBinary) { pushPcm(data as Buffer); return; }
+      if (isBinary) { pushPcm(o.decodeIn ? o.decodeIn(data as Buffer) : (data as Buffer)); return; }
       let msg: Record<string, unknown>;
       try { msg = JSON.parse(String(data)); } catch { return; }
       const becameReady = !session && !!o.ready?.(msg);

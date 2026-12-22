@@ -311,7 +311,7 @@ function Live({ s, set, next, ready, play }: P) {
   const overs = shown.filter((l) => l.over).length;
   return (
     <div className="grid gap-4">
-      <Head title="Run 7f3a2c1e" desc="Room run-7f3a2c1e on your server · both sides recorded on their own tracks">
+      <Head title="Run 7f3a2c1e" desc="Connected through your server · both sides recorded on their own tracks">
         <span className="flex items-center gap-2">
           <span className="font-mono text-xs text-muted-foreground">{clock(Math.round(n * 4.5))}</span>
           <span className={cn('flex items-center gap-2 rounded-full px-3 py-1 text-xs', done ? 'bg-ok/15 text-ok' : 'bg-destructive/10 text-destructive')}><span className={cn('size-2 rounded-full', done ? 'bg-ok' : 'animate-pulse bg-destructive')} />{done ? 'Ended' : paused ? 'Paused' : 'Live'}</span>
@@ -424,7 +424,7 @@ const STEPS: Step[] = [
   { chapter: 'Set up', label: 'Test cases', path: '/suites/new', nav: 'Test suites', title: 'Cases from your agent’s own rules', body: 'Happy paths, edge cases, a policy limit and a prompt attack. Switch any case off: the call and the report follow.', action: 'Choose cases, then Save suite', Screen: Suite, waits: true },
   { chapter: 'Set up', label: 'Scoring sheet', path: '/sheets', nav: 'Scoring sheets', title: 'Decide what good means', body: 'Drag a weight and watch the score move. Every criterion has a rubric, measured ones too.', action: 'Adjust weights, then Use this sheet', Screen: Sheet },
   { chapter: 'Run', label: 'Start the run', path: '/run', nav: 'Runs', title: 'One call, or one per case', body: 'Choose how much the tester knows about your agent, and whether the suite runs as one call or one call per case, side by side. Your choices are frozen with the run.', action: 'Choose a brief, then Start run', Screen: RunForm },
-  { chapter: 'Run', label: 'The live call', path: '/runs/7f3a2c1e', nav: 'Runs', title: 'Two agents, one room', body: 'Both join a LiveKit room on your server. Every turn is recorded and timed; talk-overs are flagged as they happen.', action: 'Watch the call (pause or listen in), then Open report', Screen: Live, waits: true },
+  { chapter: 'Run', label: 'The live call', path: '/runs/7f3a2c1e', nav: 'Runs', title: 'Two agents, one line', body: 'VATS connects both agents through your server, like a phone line. Every turn is recorded and timed; talk-overs are flagged as they happen.', action: 'Watch the call (pause or listen in), then Open report', Screen: Live, waits: true },
   { chapter: 'Results', label: 'The report', path: '/runs/7f3a2c1e', nav: 'Runs', title: 'A score you can argue with', body: 'Open any criterion for its rubric and evidence. Disagree? Override the level and the run is rescored.', action: 'Open a criterion, then Run it on every change', Screen: Report },
   { chapter: 'Results', label: 'Every change, in CI', path: '/settings/api-keys', nav: 'Settings', title: 'Catch regressions before callers do', body: 'Start runs from CI and fail the build when a prompt change makes your agent slower or ruder. Drag the threshold.', action: 'Set a threshold, then Finish the tour', Screen: CI },
 ];

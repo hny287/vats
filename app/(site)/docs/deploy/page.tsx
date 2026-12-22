@@ -96,7 +96,7 @@ WantedBy=multi-user.target`}</Pre>
 
       <H2>Sizing</H2>
       <UL items={[
-        'Each live run holds two platform sessions, three LiveKit participants (two bridges and an observer) and voice-activity detection on two tracks, all in the worker process.',
+        'Each live run holds two platform sessions, two LiveKit participants (each side’s copy, for listening) and voice-activity detection on two tracks, all in the worker process.',
         'The concurrency limit (Settings → Run defaults) caps runs at once; start at 4 and raise it while watching CPU.',
         'Settings → Room server → Rooms at the same time (default 10) caps open LiveKit rooms for runs and Talk sessions together.',
         'Recordings are 16 kHz mono per side plus a stereo mix: about 2 MB per side per minute, so roughly 8 MB for a one-minute call. Set retention to match your disk.',

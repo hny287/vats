@@ -26,8 +26,10 @@ export function turns(segs: Seg[], mergeGapMs = 900): Turn[] {
     out.push({ ...s, n: out.length + 1, latency: null, text: '', caseKey: null, interrupted: false });
   }
   for (let i = 1; i < out.length; i++) {
-    const prev = [...out.slice(0, i)].reverse().find((t) => t.side !== out[i].side);
-    if (!prev) continue;
+    // Only a turn that follows the other side is a response. A second turn of the same side is the speaker going on
+    // after a pause: no latency (the pause counts as a mid-turn silence instead).
+    const prev = out[i - 1];
+    if (prev.side === out[i].side) continue;
     const gap = out[i].start - prev.end;
     if (gap >= 0) out[i].latency = Math.round(gap);
     else out[i].interrupted = true;
@@ -109,3 +111,36 @@ export function metrics(ts: Turn[], segs: Seg[], from: number, to: number, silen
   };
 }
 export type Metrics = ReturnType<typeof metrics>;
+
+/**
+ * How the two sides took turns, as facts the summary and the report can explain: pauses inside a side's own answer,
+ * moments one side cut in on the other (talking over it, or dropping a short line into its mid-answer pause), and a
+ * side restarting a sentence it had started before (usually after being cut off).
+ */
+export function turnTaking(ts: Turn[], pauseMs = 800) {
+  const clip = (s: string) => s.slice(0, 60);
+  const firstWords = (s: string) => s.toLowerCase().replace(/[^a-z0-9 ]/g, ' ').split(/\s+/).filter(Boolean).slice(0, 3).join(' ');
+  const pauses: { side: Side; at: number; ms: number }[] = [];
+  const cutIns: { by: Side; over: Side; at: number; kind: 'over' | 'into-pause'; text: string }[] = [];
+  const restarts: { side: Side; at: number; text: string }[] = [];
+  for (let i = 1; i < ts.length; i++) {
+    const t = ts[i], prev = ts[i - 1];
+    if (prev.side === t.side && t.start - prev.end >= pauseMs) pauses.push({ side: t.side, at: prev.end, ms: Math.round(t.start - prev.end) });
+    if (prev.side !== t.side && t.start < prev.end) cutIns.push({ by: t.side, over: prev.side, at: t.start, kind: 'over', text: clip(t.text) });
+    // A short line dropped into the other side's pause, after which that side carries on: a cut-in, not an answer.
+    const after = ts[i + 1];
+    if (prev.side !== t.side && t.start >= prev.end && t.end - t.start <= 1500 && after?.side === prev.side && after.start >= t.end && after.start - prev.end <= 4000) {
+      cutIns.push({ by: t.side, over: prev.side, at: t.start, kind: 'into-pause', text: clip(t.text) });
+    }
+    const said = (x: Turn) => !!x.text && x.text !== '(no transcript)';
+    const before = said(t) ? [...ts.slice(0, i)].reverse().find((x) => x.side === t.side && said(x)) : undefined;
+    const w = firstWords(t.text);
+    if (before && w.split(' ').length >= 2 && w === firstWords(before.text) && t.start - before.end < 8000) restarts.push({ side: t.side, at: t.start, text: clip(t.text) });
+  }
+  const med = (xs: number[]) => (xs.length ? [...xs].sort((a, b) => a - b)[xs.length >> 1] : null);
+  const per = (side: Side) => {
+    const p = pauses.filter((x) => x.side === side);
+    return { pauses: p.length, pauseMedianMs: med(p.map((x) => x.ms)), cutIns: cutIns.filter((c) => c.by === side).length, restarts: restarts.filter((r) => r.side === side).length };
+  };
+  return { tester: per('tester'), target: per('target'), pauses, cutIns, restarts };
+}
