@@ -6,7 +6,15 @@ import { wsSession } from '../lib/adapters/platform/ws-session';
 const wss = new WebSocketServer({ port: 0 });
 const port = (wss.address() as { port: number }).port;
 const got: string[] = [];
+// Two frames of a known ramp, sent in pieces with odd byte counts (a sample split across messages).
+const RAMP = Int16Array.from({ length: 640 }, (_, i) => i * 37 - 11000);
 wss.on('connection', (ws, req) => {
+  if (req.url === '/split') {
+    const bytes = Buffer.from(RAMP.buffer);
+    let at = 0;
+    setTimeout(() => { for (const n of [3, 637, 1, 639]) { ws.send(bytes.subarray(at, at + n), { binary: true }); at += n; } }, 100); // after the client listens
+    return;
+  }
   if (req.url === '/raw') {                       // Vapi-like: raw PCM both ways, ready on open
     ws.on('message', (d, bin) => { if (bin) ws.send(d, { binary: true }); else got.push(`raw:${String(d)}`); });
   } else {                                        // ElevenLabs/Telnyx-like: hello first, then "session created", JSON audio, ping
@@ -27,6 +35,14 @@ assert.equal((await backA)[0], 5);
 await a.close();
 await new Promise((r) => setTimeout(r, 100));
 assert.ok(got.some((x) => x.startsWith('raw:') && x.includes('"end"')), 'custom contract still gets its goodbye');
+
+// 1b. audio split at odd byte boundaries comes out sample for sample (a dropped byte would shift every later sample: crackle)
+const s = await wsSession({ url: `ws://127.0.0.1:${port}/split`, bye: null });
+const frames: Int16Array[] = [];
+await Promise.race([new Promise<void>((r) => s.onAudio((f) => { frames.push(f); if (frames.length === 2) r(); })), new Promise((r) => setTimeout(r, 2000))]);
+assert.equal(frames.length, 2, 'all 640 samples arrive as two frames');
+assert.deepEqual([...frames[0], ...frames[1]], [...RAMP], 'odd-length audio messages keep every sample intact');
+await s.close();
 
 // 2. JSON mode: resolves only after "created", picks up the session id, answers ping, decodes base64 audio
 const b = await wsSession({
