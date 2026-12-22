@@ -10,7 +10,8 @@ import { vadFor, type Vad } from '@/lib/engine/vad';
 import { platformAdapter } from '@/lib/adapters/platform';
 import type { Session } from '@/lib/adapters/platform/types';
 import { CAPACITY_RETRY, PHONE_LINE_PLATFORMS, casesDoneAt, isCapacityError } from '@/lib/call-plan';
-import { bridge, createRoom, deleteRoom, observe } from './room';
+import { createRoom, deleteRoom } from './room';
+import { directLink } from './direct';
 import { attachText, caseSegments, metrics, segments, turns as buildTurns, type Side } from './measure';
 import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
 import { sideReport } from './sides';
@@ -145,14 +146,15 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
     await db.insertInto('run_events').values(batch.map((e) => ({ run_id: runId, at_ms: Math.round(e.at), kind: e.kind, side: e.side, payload: json({}) }))).execute().catch(() => {});
   };
   const flusher = setInterval(() => { void flushSpeech(); }, 1000);
-  const observer = await observe(room, t0, (side, frame, atMs, sid) => {
-    tracks[side] ??= sid;
+  const record = (side: Side, frame: Int16Array, atMs: number) => {
     recs[side].push(frame, Math.max(0, Math.round((atMs / 1000) * 16000)));
     void vads[side].push(frame, atMs).then((evs) => { for (const e of evs) speech.push({ side, kind: e.kind, at: e.atMs }); });
-  });
+  };
+  // The agents hear each other through VATS (every connector hands VATS its audio), and what each hears is recorded and
+  // measured as it is handed over. The room carries a copy of each side for Listen live.
+  const link = directLink(room, t0, record);
 
   const sessions: Partial<Record<Side, Session>> = {};
-  const bridges: { close(): Promise<void> }[] = [];
   let endReason = 'completed';
   try {
     // Target first, so it is listening when the tester arrives.
@@ -160,9 +162,9 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
       const adapter = platformAdapter(a.platform);
       const open = () => logged({ connectionId: a.connection_id, platform: a.platform, op: `openSession:${side}`, runId }, () => adapter.openSession(creds(a.credentials), {
         runId, role: side, agent: { remoteId: a.remote_id, config: a.config as Record<string, unknown> },
+        ...(snap.phoneLine && PHONE_LINE_PLATFORMS.includes(a.platform) ? { phoneLine: true } : {}),
         ...(side === 'tester' ? { briefing: briefing(cases, snap.targetBrief, snap.split === true), markers: { url: markersUrl(), token: markerToken(runId) }, waitForGreeting: greetsFirst(target.platform, target.config as Record<string, unknown>) } : {}),
       }));
-        ...(snap.phoneLine && PHONE_LINE_PLATFORMS.includes(a.platform) ? { phoneLine: true } : {}),
       // Settings → Run defaults → "Retry a failed start": one more try after a short pause.
       const s = await open().catch(async (e) => {
         // At its limit, the platform won't have room 3 s later either: the run goes back in the queue instead (below).
@@ -180,7 +182,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
         void db.insertInto('run_events').values({ run_id: runId, at_ms: at, kind: 'transcript_line', side, payload: json({ text: l.text }) }).execute().catch(() => {});
       });
       sessions[side] = s;
-      bridges.push(await bridge(room, side, s));
+      await link.attach(side, s);
       await db.insertInto('run_sessions').values({ run_id: runId, side, platform: a.platform, remote_session_id: s.remoteSessionId ?? null, transport: s.transport, joined: s.joined, started_at: now() })
         .onConflict((oc) => oc.columns(['run_id', 'side']).doUpdateSet({ remote_session_id: s.remoteSessionId ?? null, started_at: now() })).execute();
       log(runId, `${side} session up (${a.platform}, ${s.transport}, ${s.joined})`);
@@ -203,14 +205,13 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
       void Promise.race([sessions.tester!.ended, sessions.target!.ended]).finally(() => { clearTimeout(limit); clearInterval(poll); });
     });
     log(runId, `ending: ${endReason}`);
-    await new Promise((r) => setTimeout(r, 1200)); // let the last audio drain through the observer
+    await new Promise((r) => setTimeout(r, 1200)); // let the last audio drain through to the recordings
   } catch (e) {
     endReason = `error: ${(e as Error).message}`;
   } finally {
     connected();
     for (const s of Object.values(sessions)) await s?.close().catch(() => {});
-    for (const b of bridges) await b.close().catch(() => {});
-    await observer.close().catch(() => {});
+    await link.close().catch(() => {});
     await deleteRoom(room);
     finishRecordings();
   }
@@ -244,7 +245,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
   clearInterval(flusher);
   await flushSpeech();
 
-  await scoreStored(runId, judge, { endAt, endReason, status: stopped ? 'stopped' : endReason.startsWith('error') ? 'error' : 'done', liveLines: lines, tracks, vadId });
+  await scoreStored(runId, judge, { endAt, endReason, status: stopped ? 'stopped' : endReason.startsWith('error') ? 'error' : 'done', liveLines: lines, tracks, vadId, audioPath: 'direct' });
   // A copy to S3 when that is the default store; the local copy stays for the player and rescore until retention removes it.
   await uploadRecordings(runId).then(async (n) => { if (n) { log(runId, `recordings copied to S3 (${n})`); await db.updateTable('runs').set({ metrics: sql`metrics || '{"s3": true}'::jsonb` }).where('id', '=', runId).execute(); } }).catch((e) => log(runId, `S3 upload failed: ${(e as Error).message}`));
 }
@@ -255,7 +256,7 @@ type Line = { side: Side; text: string; at: number };
  * Everything after the call, from what the run stored: speech events and case markers (run_events), the recordings,
  * and each side's platform session (for its transcript). Used when a run ends and again by a rescore.
  */
-export async function scoreStored(runId: string, judge: Judge | null, o: { endAt: number; endReason: string; status: string; liveLines: Line[]; tracks: Partial<Record<Side, string>>; vadId: string; rescore?: boolean }) {
+export async function scoreStored(runId: string, judge: Judge | null, o: { endAt: number; endReason: string; status: string; liveLines: Line[]; tracks: Partial<Record<Side, string>>; vadId: string; rescore?: boolean; audioPath?: 'direct' | 'room' }) {
   const { endAt, endReason } = o;
   const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
   const snap = run.snapshot as { cases?: CaseRow[]; criteria?: CriterionRow[] };
@@ -363,7 +364,7 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
 export async function rescoreRun(rescoreId: string, judgeFor: (runId: string, note: string) => Promise<Judge | null>) {
   const req = await db.selectFrom('run_rescores').selectAll().where('id', '=', rescoreId).executeTakeFirstOrThrow();
   const run = await db.selectFrom('runs').selectAll().where('id', '=', req.run_id).executeTakeFirstOrThrow();
-  const m = (run.metrics ?? {}) as { endReason?: string; tracks?: Partial<Record<Side, string>>; vad?: string; minutes?: number };
+  const m = (run.metrics ?? {}) as { endReason?: string; tracks?: Partial<Record<Side, string>>; vad?: string; minutes?: number; audioPath?: 'direct' | 'room' };
   const dir = path.join(RECORDINGS, run.id);
   await ensureLocal(run.id).catch(() => {});
   let endAt = Math.round((m.minutes ?? 0) * 60_000);
@@ -373,6 +374,6 @@ export async function rescoreRun(rescoreId: string, judgeFor: (runId: string, no
   // The previous judgments are replaced: their traces and undecided review items go with them.
   await db.deleteFrom('run_events').where('run_id', '=', run.id).where('kind', 'in', ['judge_call', 'model_call']).execute();
   await db.deleteFrom('reviews').where('run_id', '=', run.id).where('decision', 'is', null).execute();
-  await scoreStored(run.id, await judgeFor(run.id, req.reason), { endAt, endReason: m.endReason ?? 'rescored', status: run.status, liveLines: [], tracks: m.tracks ?? {}, vadId: m.vad ?? 'silero', rescore: true });
+  await scoreStored(run.id, await judgeFor(run.id, req.reason), { endAt, endReason: m.endReason ?? 'rescored', status: run.status, liveLines: [], tracks: m.tracks ?? {}, vadId: m.vad ?? 'silero', rescore: true, audioPath: m.audioPath });
   return (await db.selectFrom('runs').select('score').where('id', '=', run.id).executeTakeFirstOrThrow()).score;
 }

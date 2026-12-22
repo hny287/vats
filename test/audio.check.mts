@@ -26,4 +26,13 @@ const through = (x: Int16Array) => { const up = phoneLine(), down = phoneLine(),
 const keep = (hz: number) => rms(through(tone(hz)).subarray(1600)) / rms(tone(hz).subarray(1600));
 assert.ok(keep(1000) > 0.85 && keep(1000) < 1.1, `1 kHz passes (${keep(1000).toFixed(2)})`);
 assert.ok(keep(6000) < 0.1, `6 kHz is cut (${keep(6000).toFixed(2)})`);
+// Recording: jitter under 40 ms is not padded (it would be a click mid-word); a real gap is.
+{
+  const w2 = new WavWriter(path.join(dir, 'b.wav'));
+  w2.push(new Int16Array(320).fill(3), 0); w2.push(new Int16Array(320).fill(4), 330); w2.push(new Int16Array(320).fill(5), 16000);
+  w2.close();
+  const b = readWav(path.join(dir, 'b.wav')).samples;
+  assert.equal(b[320], 4, 'a frame 10 samples late is appended without a gap');
+  assert.equal(b[700], 0, 'a 1 s gap is still padded'); assert.equal(b[16000], 5);
+}
 console.log('audio check ok');

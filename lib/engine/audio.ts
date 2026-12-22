@@ -64,7 +64,8 @@ export class WavWriter {
   constructor(private path: string) { this.fd = openSync(path, 'w'); writeSync(this.fd, wavHeader(0)); }
   push(frame: Int16Array, atSample?: number) {
     if (this.fd === null) return;
-    if (atSample !== undefined && atSample > this.length) { writeSync(this.fd, Buffer.alloc((atSample - this.length) * 2)); this.length = atSample; }
+    // Pad only real gaps. Under 40 ms is timing jitter: padding it inserts a few ms of silence mid-word, heard as crackle.
+    if (atSample !== undefined && atSample - this.length > RATE * 0.04) { writeSync(this.fd, Buffer.alloc((atSample - this.length) * 2)); this.length = atSample; }
     writeSync(this.fd, Buffer.from(frame.buffer, frame.byteOffset, frame.byteLength)); this.length += frame.length;
     if (this.length - this.lastHeader >= RATE * 5) this.header();
   }
