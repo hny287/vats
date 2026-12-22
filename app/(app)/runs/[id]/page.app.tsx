@@ -27,7 +27,7 @@ export default async function RunPage({ params }: { params: Promise<{ id: string
   const t = t0 ?? { name: 'Deleted tester' }, g = g0 ?? { name: 'Deleted target' }, s = s0 ?? { name: 'Deleted suite', cases: [] };
   const crumb = <span>{r.onlyCase && r.batchId ? <Link href={`/batches/${r.batchId}`} className="hover:underline">Batch</Link> : <Link href="/runs" className="hover:underline">Runs</Link>} / <span className="font-mono">{r.id.slice(0, 8)}</span></span>;
   const title = `${t.name} → ${g.name}`;
-  const desc = `${s.name} · ${r.onlyCase ? `case ${r.onlyCase.key}: ${r.onlyCase.title}` : `${s.cases.length} cases`} · started ${r.started} · target ${r.version}`;
+  const desc = `${s.name} · ${r.onlyCase ? `case ${r.onlyCase.key}: ${r.onlyCase.title}` : `${s.cases.length} cases`} · started ${r.started} · target ${r.version}${r.phoneLine ? ' · phone-line audio' : ''}`;
   const finished = ['done', 'stopped', 'error'].includes(r.status);
   const d = finished ? await getRunDetail(r.id).catch(() => null) : null;
   const rescores = finished ? await listRescores(r.id) : [];

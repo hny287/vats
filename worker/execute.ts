@@ -9,7 +9,7 @@ import { WavWriter, readWav, stereo, writeWav } from '@/lib/engine/audio';
 import { vadFor, type Vad } from '@/lib/engine/vad';
 import { platformAdapter } from '@/lib/adapters/platform';
 import type { Session } from '@/lib/adapters/platform/types';
-import { CAPACITY_RETRY, casesDoneAt, isCapacityError } from '@/lib/call-plan';
+import { CAPACITY_RETRY, PHONE_LINE_PLATFORMS, casesDoneAt, isCapacityError } from '@/lib/call-plan';
 import { bridge, createRoom, deleteRoom, observe } from './room';
 import { attachText, caseSegments, metrics, segments, turns as buildTurns, type Side } from './measure';
 import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
@@ -104,7 +104,7 @@ export async function executeRun(runId: string, judge: Judge | null) {
 async function conductRun(runId: string, judge: Judge | null, connected: () => void) {
   const run = await db.selectFrom('runs').selectAll().where('id', '=', runId).executeTakeFirstOrThrow();
   if (run.stop_requested_at) { await setStatus(runId, 'stopped', { ended_at: now() }); return; } // stopped while waiting to connect
-  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string; split?: boolean; maxMinutes?: number };
+  const snap = run.snapshot as { cases?: CaseRow[]; criteria?: (CriterionRow & { rubric: CriterionRow['rubric'] })[]; targetBrief?: string; split?: boolean; maxMinutes?: number; phoneLine?: boolean };
   const cases = (snap.cases ?? []).map((c) => ({ key: c.key, title: c.title, intent: c.intent, expected: c.expected, details: c.details }));
   const criteria = (snap.criteria ?? []) as CriterionRow[];
   const defaults = ((await db.selectFrom('settings').select('value').where('key', '=', 'run_defaults').executeTakeFirst())?.value ?? {}) as Record<string, number | string | boolean>;
@@ -118,7 +118,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
   const room = run.room ?? `run-${runId}`;
 
   await setStatus(runId, 'preparing');
-  log(runId, `preparing: ${cases.length} cases, ${criteria.length} criteria, VAD ${vadId}`);
+  log(runId, `preparing: ${cases.length} cases, ${criteria.length} criteria, VAD ${vadId}${snap.phoneLine ? ', phone-line audio' : ''}`);
   await createRoom(room, maxMs / 60_000);
   const t0 = Date.now();
   await setStatus(runId, 'connecting', { started_at: new Date(t0).toISOString() });
@@ -162,6 +162,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
         runId, role: side, agent: { remoteId: a.remote_id, config: a.config as Record<string, unknown> },
         ...(side === 'tester' ? { briefing: briefing(cases, snap.targetBrief, snap.split === true), markers: { url: markersUrl(), token: markerToken(runId) }, waitForGreeting: greetsFirst(target.platform, target.config as Record<string, unknown>) } : {}),
       }));
+        ...(snap.phoneLine && PHONE_LINE_PLATFORMS.includes(a.platform) ? { phoneLine: true } : {}),
       // Settings → Run defaults → "Retry a failed start": one more try after a short pause.
       const s = await open().catch(async (e) => {
         // At its limit, the platform won't have room 3 s later either: the run goes back in the queue instead (below).

@@ -1,3 +1,4 @@
+import { phoneLine } from '@/lib/engine/audio';
 import { wsSession } from './ws-session';
 import { modelFor, voiceFor } from '@/lib/tester-options';
 import { http, type Creds, type PlatformAdapter, type RemoteAgent, type TesterSpec, type RemoteVoice, type RemoteModel, testerPrompt } from './types';
@@ -115,7 +116,8 @@ export const vapi: PlatformAdapter = {
           // count as the target being done. Only the tester's session changes; the target under test is untouched.
           ...(i.waitForGreeting ? { firstMessageMode: 'assistant-waits-for-user', firstMessage: '', startSpeakingPlan: { waitSeconds: 1.2 } } : {}),
         } } : {}),
-        transport: { provider: 'vapi.websocket', audioFormat: { format: 'pcm_s16le', container: 'raw', sampleRate: 16000 } },
+        // Phone line: Vapi's telephone format both ways, so the agent hears and speaks like on a phone call.
+        transport: { provider: 'vapi.websocket', audioFormat: i.phoneLine ? { format: 'mulaw', container: 'raw', sampleRate: 8000 } : { format: 'pcm_s16le', container: 'raw', sampleRate: 16000 } },
       },
     });
     const url = call.transport?.websocketCallUrl;
@@ -148,8 +150,10 @@ export const vapi: PlatformAdapter = {
     const r = await http<{ cost?: number; endedAt?: string }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
     return r.endedAt && typeof r.cost === 'number' ? r.cost : null;
   },
+    const line = i.phoneLine ? phoneLine() : null;
   async fetchTranscript(c, callId) {
     const call = await http<{ artifact?: { messages?: { role: string; message?: string; secondsFromStart?: number }[] } }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
+      ...(line ? { encodeOut: (f: Int16Array) => line.toPhone(f), decodeIn: (b: Buffer) => { const p = line.fromPhone(b); return Buffer.from(p.buffer, p.byteOffset, p.byteLength); } } : {}),
     const msgs = call.artifact?.messages?.filter((m) => (m.role === 'bot' || m.role === 'assistant' || m.role === 'user') && m.message);
     return msgs?.length ? msgs.map((m) => ({ speaker: m.role === 'user' ? 'user' : 'agent', text: m.message!, atMs: m.secondsFromStart !== undefined ? Math.round(m.secondsFromStart * 1000) : undefined })) : null;
   },

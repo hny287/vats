@@ -6,6 +6,9 @@ export const clampInt = (v: unknown, lo: number, hi: number, fallback: number) =
   return Math.min(hi, Math.max(lo, Number.isFinite(n) && n !== 0 ? n : fallback));
 };
 
+/** Platforms that can run a call as a phone line (8 kHz mu-law between VATS and the platform). */
+export const PHONE_LINE_PLATFORMS = ['vapi'];
+
 /** A platform refusing a session because the account is at its limit of calls at once (e.g. Vapi's "Over Concurrency Limit"). */
 export const isCapacityError = (message: string) => /concurrency limit|too many (concurrent|calls|sessions|requests)|rate.?limit|\b429\b/i.test(message);
 /** A call the platform refused for capacity waits this long, this many times (10 minutes), before it fails. */

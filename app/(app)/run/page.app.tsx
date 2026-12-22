@@ -17,7 +17,7 @@ import { platform } from '@/lib/mock';
 import { useData } from '@/components/vats/data-context';
 import { Input } from '@/components/ui/input';
 import { RadioGroup, RadioGroupItem } from '@/components/ui/radio-group';
-import { clampInt, MAX_AT_ONCE, MAX_MINUTES, MAX_REPEAT, startPlan } from '@/lib/call-plan';
+import { clampInt, MAX_AT_ONCE, MAX_MINUTES, MAX_REPEAT, PHONE_LINE_PLATFORMS, startPlan } from '@/lib/call-plan';
 import { createBatch, createRun } from '@/lib/server/actions';
 import { BRIEF_MODES, type BriefMode } from '@/lib/target-brief';
 import { useSearchParams } from 'next/navigation';
@@ -68,6 +68,7 @@ function RunTest() {
   const [minutesIn, setMinutes] = useState({ one: '', split: '' });
   const [repeatIn, setRepeat] = useState('1');
   const [atOnceIn, setAtOnce] = useState('');
+  const [phone, setPhone] = useState(false);
 
   const t = testers.find((a) => a.id === tester);
   const g = targets.find((a) => a.id === target);
@@ -98,19 +99,22 @@ function RunTest() {
   const calls = (split ? s.cases.length : 1) * repeat;
   const atOnce = clampInt(atOnceIn, 1, MAX_AT_ONCE, Math.min(MAX_AT_ONCE, Math.max(1, calls)));
   const plan = startPlan(calls, atOnce, limits);
+  // Phone line applies to the sides on a platform that supports it; with none, the choice is off.
+  const phoneSides = [t, g].filter((a) => PHONE_LINE_PLATFORMS.includes(a.platform));
+  const phoneLine = phone && phoneSides.length > 0;
   const plural = (n: number, w: string) => `${n} ${w}${n === 1 ? '' : 's'}`;
 
   const start = async () => {
     setBusy(true);
     if (split || repeat > 1) {
-      const b = await createBatch({ name: `${s.name} · ${split ? 'one call per case' : `${repeat} calls`}`, tester, suite: suiteId, sheet: sheetId, targets: [target], repeat, concurrency: atOnce, brief, perCase: split, maxMinutes: minutes });
+      const b = await createBatch({ name: `${s.name} · ${split ? 'one call per case' : `${repeat} calls`}`, tester, suite: suiteId, sheet: sheetId, targets: [target], repeat, concurrency: atOnce, brief, perCase: split, maxMinutes: minutes, phoneLine });
       setBusy(false);
       if (!b.ok) { toast.error(b.error); return; }
       toast.success(`${plural(calls, 'call')} queued`);
       router.push(`/batches/${(b.data as { id: string }).id}`);
       return;
     }
-    const r = await createRun({ tester, target, suite: suiteId, sheet: sheetId, brief, maxMinutes: minutes });
+    const r = await createRun({ tester, target, suite: suiteId, sheet: sheetId, brief, maxMinutes: minutes, phoneLine });
     setBusy(false);
     if (!r.ok) { toast.error(r.error); return; }
     toast.success('Run queued', { description: 'It starts once the run worker is connected.' });
@@ -202,6 +206,18 @@ function RunTest() {
                 <div className="grid content-start gap-2"><Label htmlFor="max-min">Max minutes per call</Label><Input id="max-min" type="number" min={1} max={MAX_MINUTES} value={minutesIn[mode]} placeholder={String(defaultMinutes)} onChange={(e) => setMinutes((m) => ({ ...m, [mode]: e.target.value }))} /></div>
                 <div className="grid content-start gap-2"><Label htmlFor="repeat">{split ? 'Repeat each case' : 'Repeat the call'}</Label><Input id="repeat" type="number" min={1} max={MAX_REPEAT} value={repeatIn} onChange={(e) => setRepeat(e.target.value)} /></div>
               </div>
+              <div className="grid gap-2">
+                <Label>Audio</Label>
+                <RadioGroup value={phoneLine ? 'phone' : 'normal'} onValueChange={(v) => setPhone(v === 'phone')} aria-label="Audio quality between VATS and the agents" className="sm:grid-cols-2">
+                  {([['normal', 'Normal', '16 kHz, as the platforms stream it.', false], ['phone', 'Phone line', '8 kHz telephone audio (G.711), so your agent hears and speaks as on a phone call.', phoneSides.length === 0]] as const).map(([v, title, hint, off]) => (
+                    <label key={v} htmlFor={`audio-${v}`} className={cn('flex cursor-pointer gap-3 border p-4', (phoneLine ? 'phone' : 'normal') === v && 'border-primary', off && 'cursor-not-allowed opacity-50')}>
+                      <RadioGroupItem id={`audio-${v}`} value={v} disabled={off} className="mt-0.5" />
+                      <span className="grid gap-1"><span className="text-sm font-medium">{title}</span><span className="text-xs text-muted-foreground">{hint}</span></span>
+                    </label>
+                  ))}
+                </RadioGroup>
+                <p className="text-xs text-muted-foreground">{phoneSides.length === 0 ? `Phone line needs an agent on ${PHONE_LINE_PLATFORMS.map((p) => platform(p as typeof t.platform).label).join(' or ')}.` : phoneSides.length === 2 ? 'Applies to both agents.' : `Applies to ${phoneSides[0].name} (${platform(phoneSides[0].platform).label}); the other agent stays at 16 kHz.`}</p>
+              </div>
               <p className="text-sm text-muted-foreground" aria-live="polite">
                 {calls > 1 ? <>{plural(calls, 'call')}: up to {plan.now} at a time{plan.waiting > 0 ? `, the other ${plan.waiting} wait for a free slot` : ''}. </> : 'One call. '}
                 {plan.heldBy === 'workspace' && <>The workspace allows {limits.concurrency} at once (<Link href="/settings/run-defaults" className="text-primary underline">Run defaults</Link>). </>}
@@ -239,6 +255,7 @@ ${s.cases.map((c) => `[${c.id}] ${c.title}\n  intent: ${c.intent}\n  expected ou
               <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2">
                 <dt className="text-muted-foreground">Agent time</dt><dd className="text-right">up to {calls * minutes} min</dd>
                 {calls > 1 && <><dt className="text-muted-foreground">At once</dt><dd className="text-right">up to {plan.now}</dd></>}
+                <dt className="text-muted-foreground">Audio</dt><dd className="text-right">{phoneLine ? 'Phone line, 8 kHz' : 'Normal, 16 kHz'}</dd>
                 <dt className="text-muted-foreground">Judge</dt><dd className="truncate text-right">{model(h.judge)?.name ?? 'none configured'}</dd>
                 <dt className="text-muted-foreground">Transcript</dt><dd className="truncate text-right">{h.transcript === 'stt' ? `Our STT · ${model(h.stt)?.name}` : 'Platform'}</dd>
                 <dt className="text-muted-foreground">Room</dt><dd className="text-right">LiveKit, one per call</dd>

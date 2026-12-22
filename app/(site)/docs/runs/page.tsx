@@ -23,6 +23,7 @@ export default function Runs() {
         ['Calls at once', 'How many of the run’s calls go at the same time (up to 32). Shown with one call per case, or when a call is repeated.'],
         ['Max minutes per call', 'The longest one call may last (1 to 120). Defaults to 5 with one call per case, and to Longest session (Settings → Run defaults) with one call.'],
         ['Repeat', 'Run each case (or the whole call) up to 5 times, to see how stable a score is.'],
+        ['Audio', 'Normal (16 kHz), or Phone line: 8 kHz telephone audio (G.711 μ-law) between VATS and the agent’s platform, so the agent hears and speaks as on a phone call. Vapi only for now; agents on other platforms stay at 16 kHz. Recordings carry the phone sound, because that is what the agents heard.'],
       ]} />
       <P>Before you start, the page says how many calls there will be, how many can run at a time and which limit holds the rest back: the workspace’s runs at the same time or the room server’s rooms at the same time. Calls start one after another, a second or two apart, then run side by side.</P>
       <P>Each call opens a session on the tester’s platform and one on the target’s, so with both agents on the same platform a call uses two of its concurrent calls. If the platform says it is at its limit, the call goes back in the queue and tries again every 20 seconds, for up to 10 minutes, and the batch page says it is waiting. Keeping Calls at once within your plan’s limit avoids the wait.</P>

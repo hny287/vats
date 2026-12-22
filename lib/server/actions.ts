@@ -558,10 +558,10 @@ export async function revokeApiKey(id: string) {
 }
 
 /* Runs */
-export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; brief?: 'off' | 'role' | 'full'; maxMinutes?: number }) {
+export async function createRun(input: { tester: string; target: string; suite: string; sheet: string; brief?: 'off' | 'role' | 'full'; maxMinutes?: number; phoneLine?: boolean }) {
   return guard('run', 'create', () => queueRun(input), ['/runs', '/'], 'Started a run');
 }
-export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: 'off' | 'role' | 'full'; perCase?: boolean; maxMinutes?: number }) {
+export async function createBatch(input: { name: string; tester: string; suite: string; sheet: string; targets: string[]; repeat: number; concurrency: number; brief?: 'off' | 'role' | 'full'; perCase?: boolean; maxMinutes?: number; phoneLine?: boolean }) {
   return guard('batch', 'create', () => queueBatch(input), ['/batches', '/runs'], `Started batch “${input.name}”`);
 }
 /* Scheduled runs */

@@ -25,6 +25,8 @@ export function wsSession(o: {
   bye?: unknown;
   /** How our outgoing audio is framed on the wire; raw binary PCM by default. */
   encodeOut?: (frame: Int16Array) => string | Buffer;
+  /** Incoming binary audio in another format (e.g. phone-line mu-law), turned into 16 kHz PCM16 bytes. */
+  decodeIn?: (data: Buffer) => Buffer;
   /** Resolve only once a message passes this (e.g. the platform's "session created", which carries its id). */
   ready?: (msg: Record<string, unknown>) => boolean;
   onJson?: (msg: Record<string, unknown>, emit: Emit) => void;
@@ -74,7 +76,7 @@ export function wsSession(o: {
       if (!o.ready) open();
     });
     ws.on('message', (data, isBinary) => {
-      if (isBinary) { pushPcm(data as Buffer); return; }
+      if (isBinary) { pushPcm(o.decodeIn ? o.decodeIn(data as Buffer) : (data as Buffer)); return; }
       let msg: Record<string, unknown>;
       try { msg = JSON.parse(String(data)); } catch { return; }
       const becameReady = !session && !!o.ready?.(msg);
