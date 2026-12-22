@@ -40,7 +40,7 @@ export default function Runs() {
         [<C key="q">queued</C>, 'Inserted by the UI or API with its inputs frozen: the cases, the criteria and the tester brief are copied into the run, so later edits to the suite, sheet or target don’t change it. Waits for a free worker slot and a free room.'],
         [<C key="p">preparing</C>, 'Claimed by the worker; room being created.'],
         [<C key="c">connecting</C>, 'Opening the platform sessions. The target goes first, so it is listening when the tester arrives. A session that fails to start is retried once after 3 seconds (Settings → Run defaults → Retry a failed start).'],
-        [<C key="l">live</C>, 'Both sides are in the room and talking. Recording and speech detection are running.'],
+        [<C key="l">live</C>, 'Both sides are connected and talking. Recording and speech detection are running.'],
         [<C key="o">collecting</C>, 'The call ended; recordings, speech events and transcripts are being gathered.'],
         [<C key="s">scoring</C>, 'Turns, case segments and metrics are computed and the judge scores each criterion.'],
         [<C key="d">done</C>, 'Report ready.'],
@@ -89,7 +89,7 @@ After the last case, say goodbye and end the session.
       <H2>Case segments</H2>
       <P>Each case’s stretch of the call comes from, in order of preference:</P>
       <UL items={[
-        <><strong>Markers:</strong> <C>start_case</C> / <C>end_case</C> times on the room clock.</>,
+        <><strong>Markers:</strong> <C>start_case</C> / <C>end_case</C> times on the call clock.</>,
         <><strong>The AI splitter:</strong> if no markers arrived at all and an LLM is configured, it reads the turns and returns each case’s first and last turn.</>,
         <><strong>Even split:</strong> with no markers and no LLM, tester turns are divided evenly across the cases.</>,
       ]} />

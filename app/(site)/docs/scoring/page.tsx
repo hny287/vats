@@ -85,7 +85,7 @@ export default function Scoring() {
       ]} />
 
       <H2>Run summary</H2>
-      <P>After each run and each rescore, the judge’s LLM writes a summary that sits at the top of the report (you can close it): an overview, a table of the criteria, what went well and what went wrong, and improvements for the agent, each with a priority and the cases it comes from. It works from the scores, the judge’s reasoning and the measurements, and is told to treat not-reached and not-tested cases for what they are. <strong>Regenerate</strong> writes it again. Its tokens count toward the run’s cost. Without an LLM there is no summary.</P>
+      <P>After each run and each rescore, the judge’s LLM writes a summary that sits at the top of the report (you can close it): an overview, a table of the criteria, what went well and what went wrong, and improvements for the agent, each with a priority and the cases it comes from. It works from the scores, the judge’s reasoning, the measurements, the turn-taking facts and, on Vapi, the agent’s own timing split. It is told to treat not-reached and not-tested cases for what they are, to say which side caused a problem (the tester is part of the test), and to base latency advice on the slowest step of the agent’s own timing. <strong>Regenerate</strong> writes it again. Its tokens count toward the run’s cost. Without an LLM there is no summary.</P>
 
       <H2>Transcript source</H2>
       <P>Each sheet chooses where the judge’s transcript comes from: the platforms’ own transcripts (default), or your STT provider run on each recorded track. Use STT when a platform gives no transcript (LiveKit Agents) or when you want the same recogniser for every platform you compare.</P>

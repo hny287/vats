@@ -138,15 +138,15 @@ function Node({ icon: Icon, title, lines, strong }: { icon: typeof Bot; title: s
   );
 }
 
-/** How the pieces connect: two platform sessions, one room, our observer. */
+/** How the pieces connect: two platform sessions, connected through VATS, measured as each side hears the other. */
 export function Architecture() {
   return (
     <figure className="grid items-stretch gap-3 lg:grid-cols-[1fr_auto_1.4fr_auto_1fr]">
       <Node icon={Bot} title="Tester agent" lines={['An agent on Vapi, for example', 'Plays the caller', 'Calls start_case / end_case']} />
       <div className="grid place-items-center text-muted-foreground"><ArrowLeftRight className="size-5 rotate-90 lg:rotate-0" aria-hidden /></div>
       <div className="grid gap-3 border-2 border-primary bg-background p-5 rounded-[10px] overflow-hidden">
-        <div className="flex items-center gap-2"><Radio className="size-5 text-primary" aria-hidden /><p className="text-lg">VATS room</p></div>
-        <p className="text-sm text-muted-foreground">One LiveKit room per run. Each side arrives as its own audio track.</p>
+        <div className="flex items-center gap-2"><Radio className="size-5 text-primary" aria-hidden /><p className="text-lg">VATS line</p></div>
+        <p className="text-sm text-muted-foreground">Each side’s audio goes to the other at real-time speed, recorded on its own track. A room on your server lets you listen in.</p>
         <div className="grid gap-px bg-border sm:grid-cols-3 rounded-[10px] overflow-hidden">
           {[[Mic, 'Voice activity', 'Turns and gaps per track'], [AudioLines, 'Recorder', 'Both tracks, separately'], [Gavel, 'Judge', 'Your LLM scores the rubric']].map(([I, t, d]) => {
             const Icon = I as typeof Bot;

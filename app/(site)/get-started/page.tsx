@@ -52,7 +52,7 @@ export default function GetStarted() {
           ['Agents test agents', 'A tester agent with a persona calls yours and works through every test case out loud, the way a real caller would. Run it on every change, not once before launch.'],
           ['Measured from the audio', 'Each side has its own audio track, so latency, long silences, talk-overs and barge-ins are measured, not guessed from a transcript.'],
           ['Scores you can argue with', 'Every criterion has a rubric. Your LLM picks a level, quotes the transcript and says how sure it is; unsure calls go to a person to review. Each run ends with a summary of what to fix.'],
-          ['Your agents stay put', 'No porting, no phone numbers, no SIP. VATS starts a session on the platform your agent already runs on and joins both into a private room.'],
+          ['Your agents stay put', 'No porting, no phone numbers, no SIP. VATS starts a session on the platform your agent already runs on and connects the tester to it on a private line.'],
           ['Catches regressions', 'Schedule runs hourly, daily or weekly, compare versions, and get an alert when a score or latency slips, through webhooks, Slack or email.'],
           ['Yours to run', 'Self-hosted and open source (GPL-3.0). Your data, recordings and keys never leave your server, and there is no VATS account or per-seat fee.'],
         ]} />
@@ -94,7 +94,7 @@ export default function GetStarted() {
           <SystemMap />
           <div className="grid gap-6">
             <h3 className="text-2xl font-light">Inside one call</h3>
-            <p className="max-w-3xl text-muted-foreground">Both agents meet in a fresh LiveKit room, each on its own audio track. VATS listens to each track separately, so it knows exactly who spoke when, then measures and judges.</p>
+            <p className="max-w-3xl text-muted-foreground">VATS connects the two agents and passes each one’s audio to the other at real-time speed. It records each side on its own track as it goes, so it knows exactly who spoke when, then measures and judges.</p>
             <Architecture />
             <RunTimeline />
           </div>
