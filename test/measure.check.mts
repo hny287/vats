@@ -13,6 +13,16 @@ const ts2 = [turn('tester', 1000), turn('tester', 5000)];
 assert.deepEqual(caseSegments(['c1', 'c2'], [], ts2 as never, 9000).map((s) => s.key), ['c1', 'c2']);
 console.log('measure check ok');
 
+// Response latency counts only the first turn after the other side spoke. A speaker pausing mid-answer (turns split by a
+// pause) is not a new response: run 6a81fe64 reported a 17.2 s "response" that was the target continuing its own answer.
+{
+  const { turns } = await import('../worker/measure');
+  const seg = (side: 'tester' | 'target', start: number, end: number) => ({ side, start, end });
+  const t = turns([seg('tester', 0, 76900), seg('target', 80100, 83400), seg('target', 84900, 92900), seg('target', 94100, 115000), seg('tester', 117900, 119100)]);
+  assert.deepEqual(t.map((x) => x.latency), [null, 3200, null, null, 2900]);
+  console.log('latency counts first responses only ok');
+}
+
 // No markers, AI split given: its segments are used, turns assigned by them.
 const ts3 = [turn('tester', 1000), turn('target', 3000), turn('tester', 20000), turn('tester', 40000)];
 const segs3 = caseSegments(['c1', 'c2'], [], ts3 as never, 50000, [{ key: 'c1', start: 1000, end: 15000 }, { key: 'c2', start: 20000, end: 45000 }]);

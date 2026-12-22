@@ -26,8 +26,10 @@ export function turns(segs: Seg[], mergeGapMs = 900): Turn[] {
     out.push({ ...s, n: out.length + 1, latency: null, text: '', caseKey: null, interrupted: false });
   }
   for (let i = 1; i < out.length; i++) {
-    const prev = [...out.slice(0, i)].reverse().find((t) => t.side !== out[i].side);
-    if (!prev) continue;
+    // Only a turn that follows the other side is a response. A second turn of the same side is the speaker going on
+    // after a pause: no latency (the pause counts as a mid-turn silence instead).
+    const prev = out[i - 1];
+    if (prev.side === out[i].side) continue;
     const gap = out[i].start - prev.end;
     if (gap >= 0) out[i].latency = Math.round(gap);
     else out[i].interrupted = true;
