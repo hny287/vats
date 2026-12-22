@@ -29,6 +29,18 @@ export async function listConnections(): Promise<Connection[]> {
   return rows.map((r) => ({ id: r.id, platform: r.platform as PlatformId, name: r.name, status: r.status as Connection['status'], agents: r.agents ?? 0, tested: ago(r.tested_at), error: r.last_error ?? undefined }));
 }
 
+/**
+ * A voice or model setting as text for the UI. Testers made in VATS store a label ("Vapi · Elliot"); agents imported
+ * from a platform keep its own setting object ({ provider, voiceId } or { provider, model, … }), which React can't
+ * render (it crashed the Agents page with an imported tester).
+ */
+export function settingLabel(v: unknown): string | undefined {
+  if (typeof v === 'string') return v;
+  if (!v || typeof v !== 'object') return undefined;
+  const o = v as Record<string, unknown>, name = [o.name, o.voiceId, o.model, o.voice].find((x) => typeof x === 'string' && x);
+  return [typeof o.provider === 'string' ? o.provider : '', name as string | undefined].filter(Boolean).join(' · ') || undefined;
+}
+
 export async function listAgents(): Promise<Agent[]> {
   const rows = await db.selectFrom('agents').selectAll()
     .select((e) => e.selectFrom('runs').whereRef('runs.target_id', '=', 'agents.id').where('runs.score', 'is not', null).where(sql<boolean>`runs.snapshot->>'split' is null`).orderBy('runs.created_at', 'desc').limit(1).select('runs.score').as('last_score'))
@@ -37,7 +49,7 @@ export async function listAgents(): Promise<Agent[]> {
     const c = obj(r.config);
     return {
       id: r.id, name: r.name, role: r.role as Agent['role'], platform: r.platform as PlatformId, connection: r.connection_id ?? '', remoteId: r.remote_id,
-      voice: c.voice as string | undefined, voiceRef: c.voiceRef as { provider: string; voiceId: string; model?: string; name?: string } | undefined, modelRef: c.modelRef as { provider: string; model: string } | undefined, model: c.model as string | undefined, persona: c.persona as string | undefined, tonality: c.tonality as string | undefined, behaviour: c.behaviour as string | undefined,
+      voice: settingLabel(c.voice), voiceRef: c.voiceRef as { provider: string; voiceId: string; model?: string; name?: string } | undefined, modelRef: c.modelRef as { provider: string; model: string } | undefined, model: settingLabel(c.model), persona: c.persona as string | undefined, tonality: c.tonality as string | undefined, behaviour: c.behaviour as string | undefined,
       fetched: ago(r.fetched_at), reachable: r.reachable, lastScore: r.last_score ?? undefined,
     };
   });

@@ -12,7 +12,7 @@ import type { Session } from '@/lib/adapters/platform/types';
 import { CAPACITY_RETRY, PHONE_LINE_PLATFORMS, casesDoneAt, isCapacityError } from '@/lib/call-plan';
 import { createRoom, deleteRoom } from './room';
 import { directLink } from './direct';
-import { attachText, caseSegments, metrics, segments, turnTaking, turns as buildTurns, type Side } from './measure';
+import { attachText, caseSegments, metrics, segments, testerTurnSilentSince, turnTaking, turns as buildTurns, type Side } from './measure';
 import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
 import { sideReport } from './sides';
 import { transcribeTrack } from './stt';
@@ -195,6 +195,18 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
       sessions.tester!.ended.then((r) => resolve(`tester: ${r.reason}`));
       sessions.target!.ended.then((r) => resolve(`target: ${r.reason}`));
       const limit = setTimeout(() => resolve('max duration reached'), maxMs);
+      // A tester that goes quiet on its turn (seen on Vapi: its model returns an empty reply and it never retries) would
+      // leave the target to hang up on silence and lose the remaining cases. After 6 s of dead air on the tester's turn,
+      // ask it to answer, once per silence and at most 3 times. Logged with the run, so the report doesn't blame the target.
+      let nudges = 0, nudgedFor: number | null = null;
+      const watchdog = setInterval(() => {
+        const since = testerTurnSilentSince(speech), at = Date.now() - t0;
+        if (since === null || at - since < 6000 || since === nudgedFor || nudges >= 3 || !sessions.tester?.nudge) return;
+        nudgedFor = since; nudges++;
+        log(runId, `tester silent for ${((at - since) / 1000).toFixed(1)} s on its turn: asking it to answer (${nudges}/3)`);
+        void db.insertInto('run_events').values({ run_id: runId, at_ms: at, kind: 'nudge', side: 'tester', payload: json({ silentMs: at - since }) }).execute().catch(() => {});
+        sessions.tester.nudge('You have not answered. Reply out loud now, in character, to what the agent just said, then carry on with your case. Never stay silent.').catch((e) => log(runId, `nudge failed: ${(e as Error).message}`));
+      }, 1000);
       const poll = setInterval(async () => {
         const r = await db.selectFrom('runs').select(['status', 'stop_requested_at']).where('id', '=', runId).executeTakeFirst();
         if (r?.stop_requested_at || r?.status === 'stopped') resolve('stopped by user');
@@ -202,7 +214,7 @@ async function conductRun(runId: string, judge: Judge | null, connected: () => v
         const doneAt = casesDoneAt(cases.map((c) => c.key), marks.map((m) => ({ kind: m.kind, key: String((m.payload as { case?: string }).case), at: m.at_ms })), graceMs);
         if (doneAt !== null && Date.now() - t0 > doneAt) resolve('grace after last case');
       }, 1000);
-      void Promise.race([sessions.tester!.ended, sessions.target!.ended]).finally(() => { clearTimeout(limit); clearInterval(poll); });
+      void Promise.race([sessions.tester!.ended, sessions.target!.ended]).finally(() => { clearTimeout(limit); clearInterval(poll); clearInterval(watchdog); });
     });
     log(runId, `ending: ${endReason}`);
     await new Promise((r) => setTimeout(r, 1200)); // let the last audio drain through to the recordings

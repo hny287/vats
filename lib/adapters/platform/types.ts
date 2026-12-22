@@ -30,6 +30,8 @@ export interface Session {
   onTranscript(cb: (line: TranscriptLine) => void): void;
   ended: Promise<{ reason: string }>;
   close(): Promise<void>;
+  /** Make the agent respond now, with an instruction (platforms that support it): used when a tester goes silent. */
+  nudge?(instruction: string): Promise<void>;
 }
 
 export type OpenSessionInput = {

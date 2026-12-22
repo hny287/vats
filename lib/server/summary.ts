@@ -44,6 +44,7 @@ export async function writeSummary(runId: string): Promise<RunSummary | null> {
   const cases = ((run.snapshot as { cases?: { key: string; title: string; intent: string; expected: string }[] }).cases ?? []);
   const scores = await db.selectFrom('scores').select(['case_key', 'criterion_name', 'value', 'scored', 'reasoning']).where('run_id', '=', runId).orderBy('case_key').orderBy('criterion_name').execute();
   const missed: string[] = m.coverage?.missed ?? [];
+  const nudges = Number((await db.selectFrom('run_events').select((e) => e.fn.countAll<number>().as('n')).where('run_id', '=', runId).where('kind', '=', 'nudge').executeTakeFirst())?.n ?? 0);
   const lines = [
     `TARGET: ${run.target}. Overall score ${run.score ?? 'none'} of 100. Status ${run.status}. Call length ${m.minutes ?? '?'} min, ended because: ${m.endReason ?? 'unknown'}.`,
     `Measurements: reply latency p50 ${m.p50 ?? '?'} ms, p90 ${m.p90 ?? '?'} ms; long silences by the target ${m.silences ?? '?'}; talk-overs ${m.talkOvers ?? '?'}; turns ${m.turns ?? '?'}.`,
@@ -63,6 +64,7 @@ export async function writeSummary(runId: string): Promise<RunSummary | null> {
         ...tt.restarts.slice(0, 4).map((r) => `  ${t(r.at)} ${r.side.toUpperCase()} restarted: "${r.text}"`),
       ];
     })(),
+    ...(nudges ? [`The TESTER went silent on its own turn ${nudges} time(s) and VATS had to prompt it to answer. That silence is the test caller's fault, not the agent's.`] : []),
     '', 'RUN-LEVEL SCORES:',
     ...scores.filter((s) => !s.case_key).map((s) => `- ${s.criterion_name}: ${s.scored ? s.value : 'not scored'}`),
     '', 'CASES:',
