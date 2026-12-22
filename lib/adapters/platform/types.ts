@@ -72,6 +72,8 @@ export interface PlatformAdapter {
   fetchTranscript?(creds: Creds, remoteSessionId: string): Promise<TranscriptLine[] | null>;
   /** What the platform charged for this session, in US dollars; null while it is not final yet. */
   callCost?(creds: Creds, remoteSessionId: string): Promise<number | null>;
+  /** The platform's own per-turn timing for a finished session; null while it is not final yet. */
+  timings?(creds: Creds, remoteSessionId: string): Promise<PlatformTimings | null>;
 }
 
 export class PlatformError extends Error {

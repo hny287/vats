@@ -29,6 +29,7 @@ const INSTRUCTIONS = [
   'You get the test cases, every criterion score with the judge\'s reasoning, and measurements. Scores are 0–100, higher is better.',
   'A case marked "not reached" never happened because the call ended first. A criterion marked "not tested" in a case was not exercised there: it is neither a pass nor a fail.',
   'Be specific and factual: only claim what the results show. Prefer the judge\'s quotes as evidence. Improvements must be changes the team can make to the target agent, not to the test.',
+  'When reply latency is slow and the TARGET\'s own platform timing is given, name the slow step (hearing, deciding the caller finished, model, or voice) and base the improvement on it. Use only the target\'s timing for this; if it is missing, do not guess a step.',
   'Plain language, no jargon, no marketing tone.',
 ].join('\n');
 
@@ -46,6 +47,12 @@ export async function writeSummary(runId: string): Promise<RunSummary | null> {
     `TARGET: ${run.target}. Overall score ${run.score ?? 'none'} of 100. Status ${run.status}. Call length ${m.minutes ?? '?'} min, ended because: ${m.endReason ?? 'unknown'}.`,
     `Measurements: reply latency p50 ${m.p50 ?? '?'} ms, p90 ${m.p90 ?? '?'} ms; long silences by the target ${m.silences ?? '?'}; talk-overs ${m.talkOvers ?? '?'}; turns ${m.turns ?? '?'}.`,
     '', 'RUN-LEVEL SCORES:',
+    ...(() => {
+      const pt = (m.platformTimings ?? {}) as Record<string, { platform: string; avg: Record<string, number | null> }>;
+      const s = (v: number | null | undefined) => (typeof v === 'number' ? `${(v / 1000).toFixed(2)} s` : '?');
+      // The target's timing explains the agent's latency; the tester's is the test caller's own and must never be read as the agent's.
+      return Object.entries(pt).sort(([a]) => (a === 'target' ? -1 : 1)).map(([side, p]) => `${side === 'target' ? "The TARGET's (agent under test)" : "The TESTER's (the test caller, NOT the agent; ignore for the agent's latency)"} own platform timing (${p.platform}), average per reply: ${s(p.avg.total)} = hearing ${s(p.avg.transcriber)} + deciding the caller finished ${s(p.avg.endpointing)} + model ${s(p.avg.model)} + voice ${s(p.avg.voice)}.`);
+    })(),
     ...scores.filter((s) => !s.case_key).map((s) => `- ${s.criterion_name}: ${s.scored ? s.value : 'not scored'}`),
     '', 'CASES:',
     ...cases.map((c) => [

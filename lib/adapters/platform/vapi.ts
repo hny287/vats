@@ -1,7 +1,7 @@
 import { phoneLine } from '@/lib/engine/audio';
 import { wsSession } from './ws-session';
 import { modelFor, voiceFor } from '@/lib/tester-options';
-import { http, type Creds, type PlatformAdapter, type RemoteAgent, type TesterSpec, type RemoteVoice, type RemoteModel, testerPrompt } from './types';
+import { http, type Creds, type PlatformTimings, type PlatformAdapter, type RemoteAgent, type TesterSpec, type RemoteVoice, type RemoteModel, testerPrompt } from './types';
 
 // Written from Vapi's public API docs; verified against a real account (runs on 2026-12-05).
 // Tool-call webhooks and the websocketCallUrl message shapes are confirmed by those runs.
@@ -158,3 +158,17 @@ export const vapi: PlatformAdapter = {
     return msgs?.length ? msgs.map((m) => ({ speaker: m.role === 'user' ? 'user' : 'agent', text: m.message!, atMs: m.secondsFromStart !== undefined ? Math.round(m.secondsFromStart * 1000) : undefined })) : null;
   },
 };
+  async timings(c, callId) {
+    type T = { transcriberLatency?: number; endpointingLatency?: number; modelLatency?: number; voiceLatency?: number; turnLatency?: number };
+    const call = await http<{ endedAt?: string; artifact?: { performanceMetrics?: T & { turnLatencies?: T[]; transcriberLatencyAverage?: number; endpointingLatencyAverage?: number; modelLatencyAverage?: number; voiceLatencyAverage?: number; turnLatencyAverage?: number; toTransportLatencyAverage?: number; fromTransportLatencyAverage?: number } } }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
+    const p = call.artifact?.performanceMetrics;
+    if (!call.endedAt || !p) return null;
+    const n = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null);
+    const out: PlatformTimings = {
+      avg: { transcriber: n(p.transcriberLatencyAverage), endpointing: n(p.endpointingLatencyAverage), model: n(p.modelLatencyAverage), voice: n(p.voiceLatencyAverage), total: n(p.turnLatencyAverage) },
+      turns: (p.turnLatencies ?? []).map((t) => ({ transcriber: n(t.transcriberLatency), endpointing: n(t.endpointingLatency), model: n(t.modelLatency), voice: n(t.voiceLatency), total: n(t.turnLatency) })),
+      // Vapi's "transport" is its connection to VATS: from VATS to Vapi, and back.
+      network: { toPlatform: n(p.fromTransportLatencyAverage), fromPlatform: n(p.toTransportLatencyAverage) },
+    };
+    return out;
+  },
