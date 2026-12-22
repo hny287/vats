@@ -12,7 +12,7 @@ import type { Session } from '@/lib/adapters/platform/types';
 import { CAPACITY_RETRY, PHONE_LINE_PLATFORMS, casesDoneAt, isCapacityError } from '@/lib/call-plan';
 import { createRoom, deleteRoom } from './room';
 import { directLink } from './direct';
-import { attachText, caseSegments, metrics, segments, turns as buildTurns, type Side } from './measure';
+import { attachText, caseSegments, metrics, segments, turnTaking, turns as buildTurns, type Side } from './measure';
 import { scoreRun, type CaseRow, type CriterionRow, type Judge } from './score';
 import { sideReport } from './sides';
 import { transcribeTrack } from './stt';
@@ -354,7 +354,7 @@ export async function scoreStored(runId: string, judge: Judge | null, o: { endAt
     await tx.updateTable('runs').set({
       // A call that failed before any case was reached tested nothing: call-level criteria (no talk-overs!) would still score it.
       status: o.status, score: ts.length && !(o.status === 'error' && !reached.length) ? overall : null, ended_at: o.rescore && run.ended_at ? new Date(run.ended_at).toISOString() : now(), error: endReason.startsWith('error') ? endReason.slice(7) : null,
-      metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, endNote, passRate: outcome.length ? Math.round((outcome.filter((r) => r.level !== null && r.level === r.maxLevel).length / outcome.length) * 100) : null, endReason, perCase, coverage: { reached: reached.length, total: cases.length, missed: missed.map((c) => c.key) }, judge: judge?.id ?? null, sides, tracks, vad: vadId, transcript: transcriptSource, sttNote }),
+      metrics: json({ p50: callMetrics.latency_p50, p90: callMetrics.latency_p90, max: callMetrics.latency_max, talkOvers: callMetrics.talk_over_count, silences: callMetrics.silences_over_3s, longestSilence: callMetrics.longest_silence, bargeInYield: callMetrics.barge_in_yield, talkRatio: callMetrics.talk_ratio, timeToFirstWord: callMetrics.time_to_first_word, turns: callMetrics.turns, minutes: Math.round((endAt / 60000) * 10) / 10, endNote, passRate: outcome.length ? Math.round((outcome.filter((r) => r.level !== null && r.level === r.maxLevel).length / outcome.length) * 100) : null, endReason, perCase, coverage: { reached: reached.length, total: cases.length, missed: missed.map((c) => c.key) }, turnTaking: turnTaking(ts), judge: judge?.id ?? null, sides, tracks, vad: vadId, ...(o.audioPath ? { audioPath: o.audioPath } : {}), transcript: transcriptSource, sttNote }),
     }).where('id', '=', runId).execute();
   });
   log(runId, `done: score ${overall ?? 'n/a'}, ${ts.length} turns, ${cs.length} case segments, p50 ${callMetrics.latency_p50} ms`);

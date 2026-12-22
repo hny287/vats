@@ -23,6 +23,25 @@ console.log('measure check ok');
   console.log('latency counts first responses only ok');
 }
 
+// Turn-taking facts, from run c8bc56b7's pattern: the target pauses mid-answer, the tester drops "Yeah." into the pause,
+// the target is cut off and restarts its sentence.
+{
+  const { turnTaking } = await import('../worker/measure');
+  const T = (n: number, side: 'tester' | 'target', start: number, end: number, text: string) => ({ n, side, start, end, text, latency: null, caseKey: null, interrupted: false });
+  const tt = turnTaking([
+    T(1, 'target', 0, 3000, 'Perfect. Question 3.'),
+    T(2, 'tester', 3500, 3900, 'Yeah.'),                       // dropped into the target's pause; the target carries on
+    T(3, 'target', 4200, 5000, 'Question 4. Are'),
+    T(4, 'tester', 4800, 5600, 'I am confirming.'),           // over the target
+    T(5, 'target', 7600, 12000, 'Question 4. Are you at least 21 years old?'), // restart
+  ] as never);
+  assert.equal(tt.tester.cutIns, 2, 'the tester cut in twice (into a pause, and over the target)');
+  assert.deepEqual(tt.cutIns.map((c) => c.kind), ['into-pause', 'over']);
+  assert.equal(tt.target.restarts, 1, 'the target restarted "Question 4. Are"');
+  assert.equal(tt.target.cutIns, 0);
+  console.log('turn-taking facts ok');
+}
+
 // No markers, AI split given: its segments are used, turns assigned by them.
 const ts3 = [turn('tester', 1000), turn('target', 3000), turn('tester', 20000), turn('tester', 40000)];
 const segs3 = caseSegments(['c1', 'c2'], [], ts3 as never, 50000, [{ key: 'c1', start: 1000, end: 15000 }, { key: 'c2', start: 20000, end: 45000 }]);

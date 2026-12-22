@@ -215,6 +215,30 @@ function PlatformTimings({ timings, turns, names }: { timings?: Record<string, P
   );
 }
 
+/** How the two sides took turns: pauses inside an answer, cut-ins, restarted sentences (worker/measure.ts turnTaking). */
+type TT = { tester: { pauses: number; pauseMedianMs: number | null; cutIns: number; restarts: number }; target: { pauses: number; pauseMedianMs: number | null; cutIns: number; restarts: number }; cutIns: { by: 'tester' | 'target'; over: string; at: number; kind: string; text: string }[]; restarts: { side: 'tester' | 'target'; at: number; text: string }[] };
+function TurnTaking({ tt, names }: { tt?: TT; names: Record<'tester' | 'target', string> }) {
+  if (!tt) return null;
+  const at = (ms: number) => `${Math.floor(ms / 60000)}:${String(Math.floor((ms % 60000) / 1000)).padStart(2, '0')}`;
+  const moments = [...tt.cutIns.map((c) => ({ at: c.at, what: `${names[c.by]} cut in ${c.kind === 'over' ? 'over' : 'during a pause'}`, text: c.text })), ...tt.restarts.map((r) => ({ at: r.at, what: `${names[r.side]} restarted`, text: r.text }))].sort((a, b) => a.at - b.at);
+  return (
+    <div className="grid gap-3">
+      <div className="grid gap-0.5"><h3 className="text-sm font-medium">Turn-taking</h3><p className="text-xs text-muted-foreground">Pauses inside an answer (0.8 s or more), cut-ins and restarted sentences. The tester is part of the test: its cut-ins are not the agent&apos;s fault.</p></div>
+      <div className="grid gap-3 md:grid-cols-2">
+        {(['target', 'tester'] as const).map((side) => (
+          <dl key={side} className="grid grid-cols-3 gap-2 border p-4 text-sm">
+            <div className="col-span-3 font-medium">{names[side]}</div>
+            <div><dt className="text-xs text-muted-foreground">Paused mid-answer</dt><dd className="tabular-nums">{tt[side].pauses}{tt[side].pauseMedianMs ? ` · ${(tt[side].pauseMedianMs! / 1000).toFixed(1)} s` : ''}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Cut in</dt><dd className="tabular-nums">{tt[side].cutIns}</dd></div>
+            <div><dt className="text-xs text-muted-foreground">Restarted</dt><dd className="tabular-nums">{tt[side].restarts}</dd></div>
+          </dl>
+        ))}
+      </div>
+      {moments.length > 0 && <ul className="grid gap-1 text-xs">{moments.slice(0, 12).map((x, i) => <li key={i} className="grid grid-cols-[44px_minmax(0,1fr)] gap-2"><span className="font-mono text-muted-foreground">{at(x.at)}</span><span><span className="font-medium">{x.what}</span>{x.text && x.text !== '(no transcript)' ? `: “${x.text}”` : ''}</span></li>)}</ul>}
+    </div>
+  );
+}
+
 function CallAudio({ runId, hasCall, sessions, sides, names, segments }: { runId: string; hasCall: boolean; sessions: RunDetail['sessions']; sides: Record<string, Record<string, number | null>>; names: Record<'tester' | 'target', string>; segments: RunDetail['segments'] }) {
   const options = [...(hasCall ? [['call', 'Whole call']] : []), ...(['tester', 'target'] as const).filter((x) => sessions.find((q) => q.side === x)?.hasRecording).map((x) => [x, names[x]])] as [string, string][];
   const [src, setSrc] = useState(options[0]?.[0] ?? 'call');
@@ -474,6 +498,8 @@ export function RunReport({ run, d, rescores = [], brief }: { run: HistRun; d: R
               <div key={k}><dt className="text-xs text-muted-foreground">{k}</dt><dd className={cn('text-lg font-medium tabular-nums', bad && 'text-destructive')}>{v}</dd></div>
             ))}
           </dl>
+          <TurnTaking tt={m.turnTaking as TT | undefined} names={{ tester: t.name, target: g.name }} />
+          <PlatformTimings timings={m.platformTimings as Record<string, PT> | undefined} turns={d.turns} names={{ tester: t.name, target: g.name }} />
           <CallAudio runId={run.id} hasCall={!!d.hasCall} sessions={d.sessions} sides={sides} names={{ tester: t.name, target: g.name }} segments={d.segments} />
         </CardContent>
       </Card>
@@ -498,7 +524,6 @@ export function RunReport({ run, d, rescores = [], brief }: { run: HistRun; d: R
                 {shown.map((x) => (
                   <TableRow key={x.n} className={cn(x.flags.length > 0 && 'bg-warn/5')}>
                     <TableCell className="font-mono text-xs text-muted-foreground">{x.n}</TableCell>
-          <PlatformTimings timings={m.platformTimings as Record<string, PT> | undefined} turns={d.turns} names={{ tester: t.name, target: g.name }} />
                     <TableCell className="font-mono text-xs">{x.caseKey ?? '—'}</TableCell>
                     <TableCell className={cn('text-xs font-semibold capitalize', x.side === 'tester' ? 'text-tester' : 'text-target')}>{x.side}</TableCell>
                     <TableCell className="text-right font-mono text-xs tabular-nums">{sec(x.start)}</TableCell>
