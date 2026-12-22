@@ -18,6 +18,9 @@ const MARKER_TOOLS = (url: string) => ['start_case', 'end_case'].map((name) => (
   type: 'function',
   function: { name, description: name === 'start_case' ? 'Call just before you begin a test case.' : 'Call right after you finish a test case.', parameters: { type: 'object', properties: { case_id: { type: 'string', description: 'The case id from your briefing, for example c1.' } }, required: ['case_id'] } },
   server: { url },
+  // Non-blocking: the tester goes on talking while VATS records the marker, instead of waiting for the reply (0.5 to
+  // several seconds of dead air at every case change). What to do next is in its briefing.
+  async: true,
   // Silent: without this Vapi speaks a filler ("This will just take a sec", "One moment") while the tool runs, which a
   // real caller wouldn't say. An empty request-start message replaces it (docs.vapi.ai/tools/custom-tools).
   messages: [{ type: 'request-start', content: '' }],
@@ -45,6 +48,13 @@ export function briefImported(config: Record<string, unknown>, briefing: string,
   const sys = messages.findIndex((m) => m.role === 'system');
   const nextMessages = hasSlot ? messages : sys >= 0 ? messages.map((m, k) => (k === sys ? { ...m, content: `${m.content ?? ''}\n\n${add}` } : m)) : [{ role: 'system', content: add }, ...messages];
   return { model: { ...model, messages: nextMessages, tools: hasMarkers || !markersUrl ? tools : [...tools, ...MARKER_TOOLS(markersUrl)] } };
+}
+
+/** A tester VATS created: its stored config holds the spec it was made from (persona, model, voice…). */
+function ownTesterSpec(config: Record<string, unknown>, markersUrl: string): TesterSpec | null {
+  const c = config as Partial<TesterSpec> & { model?: unknown };
+  if (typeof c.persona !== 'string' || typeof c.behaviour !== 'string') return null;
+  return { ...c, name: '', persona: c.persona, behaviour: c.behaviour, model: typeof c.model === 'string' ? c.model : undefined, markersUrl };
 }
 
 function testerBody(s: TesterSpec) {
@@ -109,12 +119,18 @@ export const vapi: PlatformAdapter = {
         assistantId: i.agent.remoteId,
         ...(i.briefing || i.waitForGreeting ? { assistantOverrides: {
           ...(i.briefing ? { variableValues: { briefing: i.briefing, run_id: i.runId }, ...briefImported(i.agent.config, i.briefing, i.markers?.url) } : {}),
+          // Testers made in VATS before markers were non-blocking still have blocking ones stored on Vapi: for this call,
+          // send the model as VATS would create it today. The assistant stored on Vapi isn't changed.
+          ...(() => { const s = i.markers && ownTesterSpec(i.agent.config, i.markers.url); return s ? { model: testerBody(s).model } : {}; })(),
           // The target greets first: listen and answer it. Speaking our own first line too makes both talk at once, and
           // a Vapi target doesn't hear words spoken over its greeting (a run once deadlocked that way and ended at 26 s).
           // Its own fixed first line goes too: in this mode Vapi plays it on the first fragment it hears, i.e. over the
           // greeting. And it waits for 1.2 s of quiet (Vapi's default is 0.4 s), so pauses inside the greeting don't
           // count as the target being done. Only the tester's session changes; the target under test is untouched.
-          ...(i.waitForGreeting ? { firstMessageMode: 'assistant-waits-for-user', firstMessage: '', startSpeakingPlan: { waitSeconds: 1.2 } } : {}),
+          ...(i.waitForGreeting ? { firstMessageMode: 'assistant-waits-for-user', firstMessage: '' } : {}),
+          // Smart endpointing: the tester judges whether the other side's sentence sounds finished, as a person would,
+          // instead of taking any 1 s pause as its turn (it kept cutting into the target's pauses mid-answer).
+          ...(i.role === 'tester' ? { startSpeakingPlan: { waitSeconds: i.waitForGreeting ? 1.2 : 0.6, smartEndpointingEnabled: 'livekit' } } : {}),
         } } : {}),
         // Phone line: Vapi's telephone format both ways, so the agent hears and speaks like on a phone call.
         transport: { provider: 'vapi.websocket', audioFormat: i.phoneLine ? { format: 'mulaw', container: 'raw', sampleRate: 8000 } : { format: 'pcm_s16le', container: 'raw', sampleRate: 16000 } },
@@ -134,8 +150,10 @@ export const vapi: PlatformAdapter = {
       } catch (e) { console.warn(`[vapi ${call.id}] end-call via controlUrl failed: ${(e as Error).message}`); }
     };
     if (!url) { await hangUp(); throw new Error('Vapi did not return a websocketCallUrl for the call.'); }
+    const line = i.phoneLine ? phoneLine() : null;
     const session = await wsSession({
       url, remoteSessionId: call.id, bye: { type: 'end-call' },
+      ...(line ? { encodeOut: (f: Int16Array) => line.toPhone(f), decodeIn: (b: Buffer) => { const p = line.fromPhone(b); return Buffer.from(p.buffer, p.byteOffset, p.byteLength); } } : {}),
       onJson: (m, emit) => {
         if (m.type === 'transcript' && m.transcriptType === 'final' && typeof m.transcript === 'string') emit.transcript({ speaker: m.role === 'user' ? 'user' : 'agent', text: m.transcript });
         if (m.type === 'status-update' && m.status === 'ended') emit.end(String(m.endedReason ?? 'call ended'));
@@ -150,14 +168,6 @@ export const vapi: PlatformAdapter = {
     const r = await http<{ cost?: number; endedAt?: string }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
     return r.endedAt && typeof r.cost === 'number' ? r.cost : null;
   },
-    const line = i.phoneLine ? phoneLine() : null;
-  async fetchTranscript(c, callId) {
-    const call = await http<{ artifact?: { messages?: { role: string; message?: string; secondsFromStart?: number }[] } }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
-      ...(line ? { encodeOut: (f: Int16Array) => line.toPhone(f), decodeIn: (b: Buffer) => { const p = line.fromPhone(b); return Buffer.from(p.buffer, p.byteOffset, p.byteLength); } } : {}),
-    const msgs = call.artifact?.messages?.filter((m) => (m.role === 'bot' || m.role === 'assistant' || m.role === 'user') && m.message);
-    return msgs?.length ? msgs.map((m) => ({ speaker: m.role === 'user' ? 'user' : 'agent', text: m.message!, atMs: m.secondsFromStart !== undefined ? Math.round(m.secondsFromStart * 1000) : undefined })) : null;
-  },
-};
   async timings(c, callId) {
     type T = { transcriberLatency?: number; endpointingLatency?: number; modelLatency?: number; voiceLatency?: number; turnLatency?: number };
     const call = await http<{ endedAt?: string; artifact?: { performanceMetrics?: T & { turnLatencies?: T[]; transcriberLatencyAverage?: number; endpointingLatencyAverage?: number; modelLatencyAverage?: number; voiceLatencyAverage?: number; turnLatencyAverage?: number; toTransportLatencyAverage?: number; fromTransportLatencyAverage?: number } } }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
@@ -172,3 +182,9 @@ export const vapi: PlatformAdapter = {
     };
     return out;
   },
+  async fetchTranscript(c, callId) {
+    const call = await http<{ artifact?: { messages?: { role: string; message?: string; secondsFromStart?: number }[] } }>('Vapi', `${BASE}/call/${encodeURIComponent(callId)}`, { headers: auth(c) });
+    const msgs = call.artifact?.messages?.filter((m) => (m.role === 'bot' || m.role === 'assistant' || m.role === 'user') && m.message);
+    return msgs?.length ? msgs.map((m) => ({ speaker: m.role === 'user' ? 'user' : 'agent', text: m.message!, atMs: m.secondsFromStart !== undefined ? Math.round(m.secondsFromStart * 1000) : undefined })) : null;
+  },
+};
