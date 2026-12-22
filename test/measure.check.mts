@@ -64,3 +64,15 @@ console.log('measure AI-split check ok');
   if (m.silences_over_3s !== 2 || m.silences_slow_answer !== 1 || m.silences_mid_turn !== 1 || m.longest_silence !== 4000) throw new Error(`target-only silences wrong: ${JSON.stringify(m)}`);
   console.log('target-only silences ok');
 }
+
+// Dead air on the tester's turn: the target stopped, the tester never started, nobody is speaking.
+{
+  const { testerTurnSilentSince } = await import('../worker/measure');
+  const e = (side: 'tester' | 'target', kind: string, at: number) => ({ side, kind, at });
+  assert.equal(testerTurnSilentSince([e('target', 'speech_start', 0), e('target', 'speech_stop', 5000)]), 5000, 'greeting done, tester silent');
+  assert.equal(testerTurnSilentSince([e('target', 'speech_start', 0), e('target', 'speech_stop', 5000), e('tester', 'speech_start', 6000)]), null, 'tester is speaking');
+  assert.equal(testerTurnSilentSince([e('target', 'speech_stop', 5000), e('tester', 'speech_start', 6000), e('tester', 'speech_stop', 8000)]), null, 'the tester spoke last: the target\'s turn');
+  assert.equal(testerTurnSilentSince([e('target', 'speech_stop', 5000), e('target', 'speech_start', 7000)]), null, 'the target is still talking');
+  console.log('silent tester detection ok');
+}
+

@@ -162,6 +162,15 @@ export const vapi: PlatformAdapter = {
     }).catch(async (e) => { await hangUp(); throw e; });
     const close = session.close.bind(session);
     session.close = async () => { await hangUp(); await close(); };
+    // Live call control: add a system message and have the assistant reply right away. The control URL isn't in the
+    // response that creates the call, but the call record has it.
+    let control = call.monitor?.controlUrl;
+    session.nudge = async (instruction) => {
+      control ??= (await http<{ monitor?: { controlUrl?: string } }>('Vapi', `${BASE}/call/${encodeURIComponent(call.id)}`, { headers: auth(c) })).monitor?.controlUrl;
+      if (!control) throw new Error('Vapi gave this call no control URL');
+      const r = await fetch(control, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ type: 'add-message', message: { role: 'system', content: instruction }, triggerResponseEnabled: true }), signal: AbortSignal.timeout(10_000) });
+      if (!r.ok) throw new Error(`Vapi control ${r.status}: ${(await r.text()).slice(0, 200)}`);
+    };
     return session;
   },
   async callCost(c, callId) {

@@ -144,3 +144,16 @@ export function turnTaking(ts: Turn[], pauseMs = 800) {
   };
   return { tester: per('tester'), target: per('target'), pauses, cutIns, restarts };
 }
+
+/**
+ * Dead air on the tester's turn, from the live speech events: when the target has finished speaking, the tester hasn't
+ * started since and nobody is speaking now, the time (call clock) the target stopped. Otherwise null.
+ */
+export function testerTurnSilentSince(speech: { side: Side; kind: string; at: number }[]) {
+  let speaking = { tester: false, target: false }, lastStop: { side: Side; at: number } | null = null;
+  for (const e of [...speech].sort((a, b) => a.at - b.at)) {
+    if (e.kind === 'speech_start') { speaking[e.side] = true; if (e.side === 'tester') lastStop = null; }
+    if (e.kind === 'speech_stop') { speaking[e.side] = false; lastStop = { side: e.side, at: e.at }; }
+  }
+  return !speaking.tester && !speaking.target && lastStop?.side === 'target' ? lastStop.at : null;
+}
